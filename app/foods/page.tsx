@@ -16,9 +16,6 @@ export default async function FoodsPage() {
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             Food library
           </h1>
-          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-            Slice 3 preview
-          </span>
         </div>
         <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
           Log once, reuse forever. Meals described in plain language are parsed once by Gemini, saved to your personal library, and re-logged with zero subsequent API calls.
@@ -41,7 +38,7 @@ export default async function FoodsPage() {
               Your library is currently empty
             </p>
             <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-              In Slice 3, describing what you ate in natural language (e.g. &ldquo;rice with chicken and roasted potatoes&rdquo;) will automatically assess macros and save the item here for instant one-tap reuse.
+              Foods parsed from natural language descriptions are saved here automatically for one-tap reuse.
             </p>
           </div>
         ) : (
@@ -71,8 +68,7 @@ export default async function FoodsPage() {
           </div>
         )}
 
-        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center text-xs text-zinc-500">
-          <span>Ready for Slice 3 natural-language parser</span>
+        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-end items-center text-xs text-zinc-500">
           <Link
             href="/workouts"
             className="text-zinc-950 dark:text-zinc-50 font-medium underline"
