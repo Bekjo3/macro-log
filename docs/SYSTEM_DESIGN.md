@@ -9,7 +9,8 @@ MacroLog is a workout and macro tracking app that parses fitness screenshots and
 | **Constraint 1: Workouts** | **100% Screenshot-Driven** | Never build manual workout forms. The only way to log workouts is uploading screenshots from fitness apps (Apple Fitness, Garmin, Strava, Hevy, Strong). Gemini extracts the numbers (calories, duration, heart rate, volume lifted, and muscle groups). |
 | **Constraint 2: Foods** | **Log Once, Reuse Forever** | The first time you eat something, describe it in plain words. Gemini estimates the calories and macros once and saves it to your library. When you log that food again, you pick it from the library with zero AI calls. |
 | **Constraint 3: Tsom Mode** | **Orthodox Fasting Toggle** | A global toggle (`UserProfile.tsomMode`). When on, the food library and recommendations only show fasting-compliant foods (`isFasting = true`). |
-| **Pillar 4: Training Goal & Daily Adjustment** | **Goal-Based Target Recalibration** | You write what you are training for in a text box (e.g. *"gain muscle from 60kg to 70kg at 181cm while keeping stamina for soccer"*). If you burn calories working out, the app adds those calories to your daily target so you do not lose weight by accident, and gives you a rating for the day. |
+| **Pillar 4: Training Goal & Daily Adjustment** | **Goal-Based Target Recalibration** | You write what you are training for in a text box (e.g. *"build muscle while maintaining endurance for running"*). If you burn calories working out, the app adds those calories to your daily target so you do not lose weight by accident, and gives you a rating for the day. |
+| **Pillar 5: Strength & Recovery** | **Deterministic Recovery & Visual Muscle Map** | Tracks muscle recovery percentage using a strict mathematical time-decay formula (no AI for the math). Maps sports (soccer, tennis, swimming) into muscle fatigue points. Displays an interactive front/back muscle map using `react-body-highlighter` (green/yellow/red). AI session grader recommends tomorrow's workout targeting fresh muscles. |
 
 ---
 
@@ -18,9 +19,10 @@ MacroLog is a workout and macro tracking app that parses fitness screenshots and
 ```mermaid
 flowchart TD
     subgraph Client ["Client Layer (Next.js App Router / Responsive iOS & Desktop)"]
-        Dashboard["Dashboard (/)<br/>• Training Goal Box<br/>• Daily Goal Rating Card<br/>• Target Weight (70kg vs 80kg)<br/>• Macro Balance Rings"]
+        Dashboard["Dashboard (/)<br/>• Training Goal Box<br/>• Daily Goal Rating Card<br/>• Biometrics &amp; Target Weight<br/>• Macro Balance Rings"]
         WorkoutsUI["Workouts (/workouts)<br/>• Screenshot Upload<br/>• Volume &amp; Muscle Group Badges<br/>• Mobile Cards &amp; Desktop Table"]
         FoodsUI["Foods (/foods)<br/>• Plain-Text Meal Entry<br/>• Saved Food Library<br/>• Tsom Mode Filter"]
+        RecoveryUI["Recovery &amp; Muscle Map<br/>• react-body-highlighter (Front &amp; Back)<br/>• 0-100% Recovery Color Scale<br/>• AI Session Grader &amp; Next-Day Plan"]
         Nav["Global Header / Navigation"]
     end
 
@@ -32,17 +34,22 @@ flowchart TD
         FoodsParseAPI["/api/foods/parse<br/>POST: First-time Meal Extraction"]
         FoodsLogAPI["/api/foods/log-saved<br/>POST: Zero-AI Repeat Food Logging"]
         RecommendAPI["/api/recommend<br/>POST: Meal Recommendation"]
+        RecoveryAPI["/api/recovery<br/>GET: Deterministic Muscle Recovery %"]
+        ExerciseAPI["/api/exercises<br/>GET: Searchable Exercise Catalog"]
+        GradeAPI["/api/recovery/grade<br/>POST: AI Session Grader &amp; Tomorrow Workout Plan"]
     end
 
     subgraph AI ["AI Services (Google Gen AI SDK)"]
         GeminiVision["Gemini 2.5 Flash Vision<br/>Workout Screenshot Parser"]
-        GeminiText["Gemini 2.5 Flash<br/>Macro Extraction &amp; Food Analysis"]
+        GeminiText["Gemini 2.5 Flash<br/>Macro Extraction, Meal Recommendation &amp; Session Grader"]
     end
 
     subgraph Storage ["Data Layer (Prisma ORM + SQLite)"]
         SQLite[("SQLite DB (dev.db)<br/>@prisma/adapter-libsql")]
         M_User["UserProfile<br/>(directive, targetWeight, baseline targets)"]
         M_Workout["WorkoutLog<br/>(calories, volumeKg, muscleGroups)"]
+        M_Exercise["Exercise<br/>(catalog, targetMuscle, equipment)"]
+        M_Set["WorkoutExerciseSet<br/>(sets, reps, weightKg)"]
         M_Food["FoodItem<br/>(name, calories, protein, fasting)"]
         M_Log["DailyFoodLog<br/>(date, quantity, mealSlot)"]
     end
@@ -50,20 +57,25 @@ flowchart TD
     Dashboard --> CoachAPI & ProfileAPI & WorkoutsAPI & RecommendAPI
     WorkoutsUI --> ParseWorkoutAPI & WorkoutsAPI
     FoodsUI --> FoodsParseAPI & FoodsLogAPI & ProfileAPI
+    RecoveryUI --> RecoveryAPI & ExerciseAPI & GradeAPI
 
     ParseWorkoutAPI --> GeminiVision
     FoodsParseAPI --> GeminiText
     RecommendAPI --> GeminiText
+    GradeAPI --> GeminiText
 
     CoachAPI --> M_User & M_Workout & M_Log
     ProfileAPI --> M_User
-    WorkoutsAPI --> M_Workout
+    WorkoutsAPI --> M_Workout & M_Set
     ParseWorkoutAPI --> M_Workout
     FoodsParseAPI --> M_Food & M_Log
     FoodsLogAPI --> M_Log
     RecommendAPI --> M_Log & M_Workout & M_Food
+    RecoveryAPI --> M_Workout & M_Set
+    ExerciseAPI --> M_Exercise
+    GradeAPI --> M_Workout & M_Set & M_User
 
-    M_User & M_Workout & M_Food & M_Log --- SQLite
+    M_User & M_Workout & M_Exercise & M_Set & M_Food & M_Log --- SQLite
 ```
 
 ---
@@ -76,10 +88,10 @@ The schema is persisted in SQLite via Prisma ORM with the LibSQL driver adapter.
 erDiagram
     UserProfile {
         int id PK
-        float weightKg "Current weight (e.g. 60 kg)"
-        float heightCm "Current height (e.g. 181 cm)"
-        float targetWeightKg "Target weight (e.g. 70 kg pure muscle vs 80 kg bulk)"
-        string trainingDirective "User goal description (e.g. gain muscle, soccer stamina)"
+        float weightKg "Current weight in kg"
+        float heightCm "Current height in cm"
+        float targetWeightKg "Target weight in kg"
+        string trainingDirective "User goal description (e.g. build muscle, increase endurance)"
         int dailyCalorieTarget "Calibrated baseline target (e.g. 2600 kcal)"
         int dailyProteinTarget "Calibrated protein target (e.g. 150g)"
         boolean tsomMode "Orthodox fasting toggle"
@@ -117,7 +129,27 @@ erDiagram
         string mealSlot "breakfast | lunch | dinner | snack"
     }
 
+    Exercise {
+        int id PK
+        string name UK "e.g. Incline DB Press, Cable Row"
+        string targetMuscle "chest | lats | quads | hamstrings | shoulders | etc."
+        string secondaryMuscles "comma-separated"
+        string category "strength | bodyweight | cardio"
+        string equipment "barbell | dumbbell | cable | machine | bodyweight"
+    }
+
+    WorkoutExerciseSet {
+        int id PK
+        int workoutLogId FK
+        int exerciseId FK
+        int sets "Number of sets performed"
+        int reps "Target/actual reps"
+        float weightKg "Load lifted in kg"
+    }
+
     FoodItem ||--o{ DailyFoodLog : "referenced by"
+    WorkoutLog ||--o{ WorkoutExerciseSet : "contains"
+    Exercise ||--o{ WorkoutExerciseSet : "performed in"
 ```
 
 ---
@@ -157,7 +189,7 @@ sequenceDiagram
 ---
 
 ### Flow 2: Training Goal Setup & Target Weight
-Sets your training goal and target weight (e.g. 60 kg &rarr; 70 kg at 181 cm).
+Sets your training goal, biometrics, and target weight.
 
 ```mermaid
 sequenceDiagram
@@ -167,11 +199,11 @@ sequenceDiagram
     participant ProfileAPI as PATCH /api/profile
     participant DB as SQLite (UserProfile)
 
-    User->>Dashboard: Types goal: "Gain muscle from 60kg to 70kg while keeping soccer stamina"
-    User->>Dashboard: Selects Target Weight: "70 kg" (+10 kg gain)
+    User->>Dashboard: Types goal directive in prompt box
+    User->>Dashboard: Enters current weight, height, and target weight
     User->>Dashboard: Clicks "Save goal"
-    Dashboard->>Dashboard: Calculates base surplus (2,600 kcal) & protein (150g)
-    Dashboard->>ProfileAPI: PATCH /api/profile { trainingDirective, targetWeightKg: 70, weightKg: 60, heightCm: 181, dailyCalorieTarget: 2600, dailyProteinTarget: 150 }
+    Dashboard->>Dashboard: Calculates base targets from biometrics
+    Dashboard->>ProfileAPI: PATCH /api/profile { trainingDirective, targetWeightKg, weightKg, heightCm, dailyCalorieTarget, dailyProteinTarget }
     ProfileAPI->>DB: prisma.userProfile.upsert()
     DB-->>ProfileAPI: Updated UserProfile
     ProfileAPI-->>Dashboard: 200 OK { profile }
@@ -181,7 +213,7 @@ sequenceDiagram
 ---
 
 ### Flow 3: Daily Goal Calibration & Alignment Rating (Balancing Competing Goals)
-Addresses the trade-off: **High-volume cardio/sports (e.g. 3-hour soccer/tennis) vs. Muscle hypertrophy**. Automatically scales daily targets so calories burned in cardio do not burn off muscle mass.
+Addresses the trade-off between **high-volume endurance work and strength/muscle goals**. Automatically scales daily targets so calories burned during training are accounted for.
 
 ```mermaid
 sequenceDiagram
@@ -189,17 +221,19 @@ sequenceDiagram
     actor User as User
     participant Dashboard as Dashboard (/)
     participant CoachAPI as GET /api/coach?date=today
+    participant Gemini as Gemini 2.5 Flash
     participant DB as SQLite
 
-    User->>Dashboard: Opens Dashboard at end of day
+    User->>Dashboard: Opens Dashboard
     Dashboard->>CoachAPI: GET /api/coach?date=2026-11-26
-    CoachAPI->>DB: Read UserProfile (directive, baseline 2,600 kcal, 150g protein)
-    CoachAPI->>DB: Read today's WorkoutLogs (e.g. 3-hour match, 1,100 active kcal)
+    CoachAPI->>DB: Read UserProfile (directive, baseline 2,500 kcal, 160g protein)
+    CoachAPI->>DB: Read today's WorkoutLogs (e.g. Trail Run, 950 active kcal)
     CoachAPI->>DB: Read today's DailyFoodLogs (calories & protein consumed)
-    Note over CoachAPI: Dynamic Calibration Calculation:<br/>Baseline Target: 2,600 kcal<br/>+ Active Workout Burn: +1,100 kcal<br/>= Adjusted Target Today: 3,700 kcal & 150g protein
-    Note over CoachAPI: Dual-Goal Impact Evaluation:<br/>• Soccer Stamina Score: 9.5 / 10 (High aerobic capacity built)<br/>• Hypertrophy Score: 4.5 / 10 (Deficit risk: 1,100 kcal deficit requires surplus offset)<br/>• Overall Alignment Rating: 7.0 / 10
-    CoachAPI-->>Dashboard: Return JSON { overallRating, staminaScore, hypertrophyScore, adjustedCalorieTarget: 3700, actionAdvice }
-    Dashboard->>Dashboard: Displays Goal Alignment Card:<br/>"Good for soccer stamina, but bad for muscle gain unless you intake +1,100 kcal extra today."
+    Note over CoachAPI: Dynamic Calibration Calculation:<br/>Baseline Target: 2,500 kcal<br/>+ Active Workout Burn: +950 kcal<br/>= Adjusted Target Today: 3,450 kcal & 160g protein
+    CoachAPI->>Gemini: Evaluate workouts & intake against training directive
+    Gemini-->>CoachAPI: Return { overallRating, staminaScore, hypertrophyScore, assessmentSummary, actionAdvice }
+    CoachAPI-->>Dashboard: Return JSON { overallRating, staminaScore, hypertrophyScore, adjustedCalorieTarget: 3450, actionAdvice }
+    Dashboard->>Dashboard: Displays Goal Alignment Card & advice
 ```
 
 ---
@@ -251,6 +285,37 @@ sequenceDiagram
 
 ---
 
+### Flow 6: Strength Tracking, Deterministic Recovery & Tomorrow's Workout Plan
+Computes muscle readiness using a mathematical time-decay curve (no AI for recovery math), maps field sports fatigue, renders the visual muscle diagram, and recommends tomorrow's session based on fresh muscles.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant RecoveryUI as Visual Muscle Map UI
+    participant RecoveryAPI as GET /api/recovery
+    participant GradeAPI as POST /api/recovery/grade
+    participant DB as SQLite (WorkoutLog, Sets, Exercises)
+    participant Gemini as Gemini 2.5 Flash
+
+    User->>RecoveryUI: Opens Recovery tab / view
+    RecoveryUI->>RecoveryAPI: GET /api/recovery?date=today
+    RecoveryAPI->>DB: Fetch logged WorkoutSets & WorkoutLogs (strength sets & sports durations)
+    Note over RecoveryAPI: 1. Multi-Sport Mapping:<br/>Soccer 90min -> 6 sets Quads, 5 sets Hamstrings, 5 sets Calves<br/>Tennis 60min -> 4 sets Shoulders, 3 sets Triceps, 3 sets Quads<br/>Swimming 45min -> 4 sets Lats, 4 sets Shoulders, 2 sets Chest
+    Note over RecoveryAPI: 2. Deterministic Time-Decay Formula (Zero AI):<br/>Recovery % = 100 - (FatigueLoad * e^(-deltaT / tau))<br/>Computes exact 0%-100% per muscle group
+    RecoveryAPI-->>RecoveryUI: Return { muscles: { chest: 92%, lats: 45%, quads: 38%, ... } }
+    RecoveryUI->>RecoveryUI: Renders react-body-highlighter Front/Back anatomy map:<br/>• Green (80-100%): Chest, Triceps, Glutes<br/>• Yellow (50-79%): Shoulders, Biceps, Core<br/>• Red (0-49%): Quads, Hamstrings, Calves, Lats
+    User->>RecoveryUI: Clicks "Grade Today & Plan Tomorrow"
+    RecoveryUI->>GradeAPI: POST /api/recovery/grade { date: today }
+    GradeAPI->>DB: Read today's volume & current recovery % states
+    GradeAPI->>Gemini: Prompt with (todaySets, recoveryPercentages, userGoal)
+    Note over Gemini: Evaluates session grade (e.g. A-).<br/>Recommends tomorrow targeting fresh green muscles (Chest/Triceps)<br/>while resting red/yellow muscles (Quads/Lats).
+    Gemini-->>GradeAPI: Return { sessionGrade: "A-", recommendedTomorrow: { focus: "Upper Push", targetMuscles: ["chest", "triceps"] } }
+    GradeAPI-->>RecoveryUI: Return grade & next workout plan
+```
+
+---
+
 ## 5. API Reference Specifications
 
 ### 5.1 Goal & Daily Rating API
@@ -265,30 +330,31 @@ Checks the day's workouts and food intake against your goal.
 {
   "date": "2026-11-26",
   "profile": {
-    "currentWeightKg": 60,
-    "targetWeightKg": 70,
-    "heightCm": 181,
-    "trainingDirective": "Gain muscle from 60kg to 70kg at 181cm while keeping soccer stamina."
+    "currentWeightKg": 75,
+    "targetWeightKg": 80,
+    "heightCm": 178,
+    "trainingDirective": "Build muscle while maintaining high endurance."
   },
   "intake": {
-    "consumedCalories": 1850,
-    "consumedProtein": 110,
-    "activeBurn": 1100,
-    "totalWorkoutMinutes": 180
+    "consumedCalories": 2100,
+    "consumedProtein": 125,
+    "activeBurn": 950,
+    "totalWorkoutMinutes": 105
   },
   "targets": {
-    "baselineCalories": 2600,
-    "baselineProtein": 150,
-    "adjustedCalorieTarget": 3700,
-    "remainingCalories": 1850,
-    "remainingProtein": 40
+    "baselineCalories": 2500,
+    "baselineProtein": 160,
+    "adjustedCalorieTarget": 3450,
+    "remainingCalories": 1350,
+    "remainingProtein": 35
   },
   "evaluation": {
-    "overallRating": 7.0,
-    "staminaScore": 9.5,
-    "hypertrophyScore": 4.5,
-    "assessmentSummary": "Big cardio day (1,100 kcal burn over 3 hours). Great for soccer stamina, but you need more food to keep from losing weight.",
-    "actionAdvice": "Eat an extra 1,850 kcal and 40g protein before bed to make up for your 3-hour match."
+    "isEvaluated": true,
+    "overallRating": 7.5,
+    "staminaScore": 9.0,
+    "hypertrophyScore": 6.0,
+    "assessmentSummary": "Long trail run logged (950 kcal burn over 105 mins). Great conditioning work, but you still have 1,350 kcal remaining to hit your adjusted target.",
+    "actionAdvice": "Add a high-carb, 35g+ protein dinner to cover the remaining calorie gap."
   }
 }
 ```
@@ -301,10 +367,10 @@ Reads or updates the user's training goals and biometrics.
 - **`PATCH` Request Body**:
 ```json
 {
-  "trainingDirective": "Gain lean muscle mass from 60kg to 70kg at 181cm while building stamina for soccer",
-  "weightKg": 60,
-  "heightCm": 181,
-  "targetWeightKg": 70,
+  "trainingDirective": "Build lean muscle mass while keeping endurance",
+  "weightKg": 75,
+  "heightCm": 178,
+  "targetWeightKg": 80,
   "dailyCalorieTarget": 2600,
   "dailyProteinTarget": 150,
   "tsomMode": false
@@ -367,6 +433,71 @@ Retrieves library items with optional `tsomOnly=true` filtering.
 
 ---
 
+### 5.4 Strength & Recovery API
+
+#### `GET /api/exercises`
+Searches the exercise catalog seeded from an open-source database.
+- **Query Params**:
+  - `search` (`string`, Optional): Exercise name query (e.g. "cable row", "bench")
+  - `muscle` (`string`, Optional): Target muscle group (e.g. "lats", "chest", "quads")
+  - `equipment` (`string`, Optional): Equipment type (e.g. "cable", "barbell", "dumbbell")
+- **Response (`200 OK`)**:
+```json
+{
+  "exercises": [
+    {
+      "id": 14,
+      "name": "Seated Cable Row",
+      "targetMuscle": "lats",
+      "secondaryMuscles": "biceps, middle back",
+      "category": "strength",
+      "equipment": "cable"
+    }
+  ]
+}
+```
+
+#### `GET /api/recovery`
+Returns the deterministic recovery percentage (0%–100%) for each muscle group based on logged sets and multi-sport duration using the time-decay formula. Zero AI involved.
+- **Query Params**: `date` (`string`, Optional, defaults to today)
+- **Response (`200 OK`)**:
+```json
+{
+  "lastCalculated": "2026-11-26T21:00:00Z",
+  "muscles": {
+    "chest": { "recoveryPct": 92, "status": "fresh", "lastTrainedHoursAgo": 54 },
+    "lats": { "recoveryPct": 45, "status": "fatigued", "lastTrainedHoursAgo": 14 },
+    "shoulders": { "recoveryPct": 78, "status": "recovering", "lastTrainedHoursAgo": 28 },
+    "quads": { "recoveryPct": 38, "status": "fatigued", "lastTrainedHoursAgo": 6 },
+    "hamstrings": { "recoveryPct": 42, "status": "fatigued", "lastTrainedHoursAgo": 6 },
+    "glutes": { "recoveryPct": 85, "status": "fresh", "lastTrainedHoursAgo": 72 },
+    "biceps": { "recoveryPct": 55, "status": "recovering", "lastTrainedHoursAgo": 14 },
+    "triceps": { "recoveryPct": 88, "status": "fresh", "lastTrainedHoursAgo": 48 },
+    "calves": { "recoveryPct": 40, "status": "fatigued", "lastTrainedHoursAgo": 6 },
+    "core": { "recoveryPct": 65, "status": "recovering", "lastTrainedHoursAgo": 6 }
+  }
+}
+```
+
+#### `POST /api/recovery/grade`
+AI session grader that takes completed sets, current recovery states, and training directive to grade today's training and recommend tomorrow's workout.
+- **Body**: `{ "date": "2026-11-26" }`
+- **Response (`200 OK`)**:
+```json
+{
+  "sessionGrade": "A-",
+  "analysis": "Solid training stimulus. Your 45-minute swimming session created heavy lat and shoulder fatigue, while your lower body (quads, hamstrings, calves) is at 85%+ recovery.",
+  "recommendedTomorrow": {
+    "focus": "Lower Body Strength",
+    "targetMuscles": ["quads", "hamstrings", "calves"],
+    "avoidMuscles": ["lats", "shoulders"],
+    "suggestedExercises": ["Barbell Back Squat", "Romanian Deadlift", "Standing Calf Raise"]
+  }
+}
+```
+
+---
+
 ## 6. Dashboard Interface Architecture
 
 ```
@@ -374,25 +505,24 @@ Retrieves library items with optional `tsomOnly=true` filtering.
 | MacroLog                 Dashboard    Workouts    Foods                           |
 +-----------------------------------------------------------------------------------+
 | TRAINING GOAL & TARGET WEIGHT                                                     |
-| Goal:   [ Gain muscle from 60kg to 70kg at 181cm while keeping soccer stamina... ] |
-| Current: 60 kg (181 cm)   |   [x] 70 kg (+10kg gain)   |   [ ] 80 kg Bulk           |
+| Goal:   [ Build muscle while keeping high endurance for running...                ] |
+| Current: [ 75 ] kg | Height: [ 178 ] cm | Target: [ 80 ] kg                       |
 |                                                                     [ Save goal ]  |
 +-----------------------------------------------------------------------------------+
 | TODAY'S RATING & GOAL ALIGNMENT                                    Score: 7.5 / 10 |
 | +-----------------------------------------+-------------------------------------+ |
-| | Soccer Stamina: 9.5 / 10                | Muscle Gain: 4.5 / 10               | |
-| | 3 hr tennis/soccer match (1,100 kcal)   | High calorie deficit                | |
+| | Stamina & Conditioning: 9.0 / 10        | Strength & Lean Mass: 6.0 / 10      | |
+| | 105 min trail run (950 kcal)            | 1,350 kcal remaining today          | |
 | +-----------------------------------------+-------------------------------------+ |
 | TODAY'S CALORIE TARGET:                                                           |
-| Base: 2,600 kcal + Workout Burn: +1,100 kcal = TARGET TODAY: 3,700 kcal           |
-| Advice: "Good for soccer, but you need +1,100 extra calories today to keep from   |
-|         losing weight."                                                           |
+| Base: 2,500 kcal + Workout Burn: +950 kcal = TARGET TODAY: 3,450 kcal             |
+| Advice: "Add a high-carb, 35g+ protein dinner to cover the remaining calorie gap."|
 +-----------------------------------------------------------------------------------+
 | Workouts Logged: 12      | Active Energy Burned: 4,850 kcal | Food Library: 18    |
 +-----------------------------------------------------------------------------------+
 | RECENT WORKOUTS                                                                   |
 | • Hypertrophy: Back & Biceps   • 2026-11-26 • 8,450 kg volume • 380 kcal • 52 min |
-| • Tennis / Soccer Match        • 2026-11-25 • 1,100 active kcal • 180 min         |
+| • Outdoor Trail Run            • 2026-11-25 • 950 active kcal • 105 min           |
 +-----------------------------------------------------------------------------------+
 ```
 
@@ -402,4 +532,4 @@ Retrieves library items with optional `tsomOnly=true` filtering.
 
 - **Workouts**: Exactly 1 LLM Vision call per intake session, even when 3 screenshots (e.g. cardio top screen + resistance exercises bottom screen) are uploaded.
 - **Foods**: Exactly 1 LLM call when a food is novel. All subsequent logs use **zero LLM tokens**.
-- **Coaching & Daily Rating**: Deterministic formula for macro scaling and goal trade-off calculations runs locally on the server without consuming external LLM tokens for standard metric evaluation.
+- **Coaching & Daily Rating**: Calorie scaling (`baseline + activeBurn`) runs deterministically on the server. Gemini 2.5 Flash only runs when workouts or meals have been logged for the day.
