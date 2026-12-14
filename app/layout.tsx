@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroLog — Workout, Recovery & Macro Tracker",
+  title: "MacroLog",
   description: "Track workouts, muscle recovery, swim/run progression, and daily macros.",
 };
 
