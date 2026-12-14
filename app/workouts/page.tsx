@@ -4,6 +4,10 @@ import { useState, useEffect, useRef, Fragment } from "react";
 import WorkoutSetsEditor, {
   WorkoutSetItem,
 } from "@/app/components/WorkoutSetsEditor";
+import HealthImportPanel from "@/app/components/HealthImportPanel";
+import SwimLapsEditor, {
+  WorkoutLapItem,
+} from "@/app/components/SwimLapsEditor";
 
 interface ParsedWorkout {
   date: string;
@@ -24,6 +28,15 @@ interface ParsedWorkout {
   rawSummary: string;
 }
 
+interface WorkoutSplitItem {
+  id: number;
+  splitNumber: number;
+  distanceM: number;
+  durationSec: number;
+  avgHeartRate: number | null;
+  elevationGainM: number | null;
+}
+
 interface WorkoutLogItem {
   id: number;
   date: string;
@@ -35,7 +48,10 @@ interface WorkoutLogItem {
   totalVolumeKg?: number | null;
   muscleGroups?: string | null;
   elevationGainM?: number | null;
+  correctionNote?: string | null;
   sets?: WorkoutSetItem[];
+  laps?: WorkoutLapItem[];
+  splits?: WorkoutSplitItem[];
   rawSummary: string;
 }
 
@@ -53,6 +69,7 @@ export default function WorkoutsPage() {
   const [history, setHistory] = useState<WorkoutLogItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [expandedSetsId, setExpandedSetsId] = useState<number | null>(null);
+  const [expandedLapsId, setExpandedLapsId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -273,6 +290,14 @@ export default function WorkoutsPage() {
           </button>
         </div>
       )}
+
+      {/* Apple Health / Watch Telemetry Import */}
+      <HealthImportPanel
+        onImported={(msg) => {
+          setStatusMessage(msg);
+          fetchWorkouts();
+        }}
+      />
 
       {/* Upload & Parsed Output Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
@@ -550,6 +575,18 @@ export default function WorkoutsPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
+                      {/swim/i.test(workout.workoutType) && (
+                        <button
+                          onClick={() =>
+                            setExpandedLapsId(
+                              expandedLapsId === workout.id ? null : workout.id
+                            )
+                          }
+                          className="text-xs text-blue-700 dark:text-blue-400 underline py-1 px-2"
+                        >
+                          Laps ({workout.laps?.length || 0})
+                        </button>
+                      )}
                       <button
                         onClick={() =>
                           setExpandedSetsId(
@@ -590,10 +627,11 @@ export default function WorkoutsPage() {
                     </div>
                   </div>
 
-                  {workout.muscleGroups && (
+                  {(workout.muscleGroups || workout.elevationGainM) && (
                     <p className="text-[11px] text-zinc-500">
-                      Muscles: {workout.muscleGroups}
+                      {workout.muscleGroups ? `Muscles: ${workout.muscleGroups}` : ""}
                       {workout.totalVolumeKg ? ` • ${workout.totalVolumeKg.toLocaleString()} kg` : ""}
+                      {workout.elevationGainM ? ` • ${workout.elevationGainM}m elev` : ""}
                     </p>
                   )}
 
@@ -601,6 +639,15 @@ export default function WorkoutsPage() {
                     <WorkoutSetsEditor
                       workoutId={workout.id}
                       sets={workout.sets || []}
+                      onUpdated={fetchWorkouts}
+                    />
+                  )}
+
+                  {expandedLapsId === workout.id && (
+                    <SwimLapsEditor
+                      workoutId={workout.id}
+                      laps={workout.laps || []}
+                      correctionNote={workout.correctionNote}
                       onUpdated={fetchWorkouts}
                     />
                   )}
@@ -634,10 +681,11 @@ export default function WorkoutsPage() {
                             <div className="font-medium text-zinc-950 dark:text-zinc-100">
                               {workout.workoutType}
                             </div>
-                            {workout.muscleGroups && (
+                            {(workout.muscleGroups || workout.elevationGainM) && (
                               <div className="text-[11px] text-zinc-500">
-                                {workout.muscleGroups}
+                                {workout.muscleGroups || ""}
                                 {workout.totalVolumeKg ? ` • ${workout.totalVolumeKg.toLocaleString()} kg` : ""}
+                                {workout.elevationGainM ? ` • ${workout.elevationGainM}m elev` : ""}
                               </div>
                             )}
                           </td>
@@ -656,6 +704,18 @@ export default function WorkoutsPage() {
                             {workout.avgHeartRate ? `${workout.avgHeartRate} bpm` : "—"}
                           </td>
                           <td className="py-3 px-4 text-right space-x-3">
+                            {/swim/i.test(workout.workoutType) && (
+                              <button
+                                onClick={() =>
+                                  setExpandedLapsId(
+                                    expandedLapsId === workout.id ? null : workout.id
+                                  )
+                                }
+                                className="text-xs text-blue-700 hover:text-blue-900 dark:text-blue-400 font-medium underline"
+                              >
+                                Laps ({workout.laps?.length || 0})
+                              </button>
+                            )}
                             <button
                               onClick={() =>
                                 setExpandedSetsId(
@@ -680,6 +740,18 @@ export default function WorkoutsPage() {
                               <WorkoutSetsEditor
                                 workoutId={workout.id}
                                 sets={workout.sets || []}
+                                onUpdated={fetchWorkouts}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                        {expandedLapsId === workout.id && (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-3 bg-zinc-50/40 dark:bg-zinc-950/30">
+                              <SwimLapsEditor
+                                workoutId={workout.id}
+                                laps={workout.laps || []}
+                                correctionNote={workout.correctionNote}
                                 onUpdated={fetchWorkouts}
                               />
                             </td>
