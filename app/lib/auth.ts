@@ -1,32 +1,117 @@
 import crypto from "crypto";
+import type { NextRequest } from "next/server";
 
 export const SESSION_COOKIE_NAME = "macrolog_session";
-const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+export const OAUTH_STATE_COOKIE_NAME = "macrolog_oauth_state";
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
 
 export function getAccessPassword(): string {
   return process.env.APP_ACCESS_PASSWORD?.trim() || "";
 }
 
-export function isAuthEnabled(): boolean {
+export function getGoogleClientId(): string {
+  return process.env.GOOGLE_CLIENT_ID?.trim() || "";
+}
+
+export function getGoogleClientSecret(): string {
+  return process.env.GOOGLE_CLIENT_SECRET?.trim() || "";
+}
+
+export function getOwnerEmails(): string[] {
+  const raw = process.env.OWNER_EMAIL?.trim() || "";
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isPasswordAuthEnabled(): boolean {
   return getAccessPassword().length > 0;
 }
 
+export function isGoogleAuthEnabled(): boolean {
+  return getGoogleClientId().length > 0 && getGoogleClientSecret().length > 0;
+}
+
+export function isAuthEnabled(): boolean {
+  return (
+    isPasswordAuthEnabled() ||
+    isGoogleAuthEnabled() ||
+    getGoogleClientId().length > 0 ||
+    getOwnerEmails().length > 0
+  );
+}
+
+export function isAllowedOwnerEmail(email: string | undefined | null): boolean {
+  if (!email) return false;
+  const allowed = getOwnerEmails();
+  if (allowed.length === 0) return false; // Fail closed when OWNER_EMAIL is not configured
+  const normalized = email.trim().toLowerCase();
+  return allowed.some((entry) => timingSafeEqualStrings(normalized, entry));
+}
+
 function getSigningSecret(): string {
-  return process.env.AUTH_SECRET?.trim() || getAccessPassword();
+  return (
+    process.env.AUTH_SECRET?.trim() ||
+    getGoogleClientSecret() ||
+    getAccessPassword() ||
+    "macrolog-fallback-dev"
+  );
 }
 
 export function verifyPassword(candidate: string): boolean {
   const expected = getAccessPassword();
-  if (!expected) return true;
-  const a = Buffer.from(candidate);
-  const b = Buffer.from(expected);
+  if (!expected) return false;
+  return timingSafeEqualStrings(candidate, expected);
+}
+
+export function verifyWebhookSecret(candidate: string | null): boolean {
+  const expected = process.env.HEALTH_WEBHOOK_SECRET?.trim() || "";
+  if (!expected || !candidate) return false;
+  return timingSafeEqualStrings(candidate, expected);
+}
+
+export function timingSafeEqualStrings(aStr: string, bStr: string): boolean {
+  const a = Buffer.from(aStr);
+  const b = Buffer.from(bStr);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
 
-export function createSessionToken(): string {
+export function isHttpsRequest(req: NextRequest): boolean {
+  return (
+    req.nextUrl.protocol === "https:" ||
+    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https"
+  );
+}
+
+export function getPublicOrigin(req: NextRequest): string {
+  const explicit = process.env.APP_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+
+  const host =
+    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    req.headers.get("host")?.trim() ||
+    req.nextUrl.host;
+  const proto = isHttpsRequest(req) ? "https" : "http";
+  return `${proto}://${host}`;
+}
+
+export function buildSessionCookieOptions(req: NextRequest, maxAge = SESSION_MAX_AGE_SEC) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge,
+  };
+}
+
+export function createSessionToken(subject = "owner"): string {
   const expiresAt = Date.now() + SESSION_MAX_AGE_SEC * 1000;
-  const payload = `owner:${expiresAt}`;
+  const cleanSub = subject.replace(/[^a-zA-Z0-9._@-]/g, "");
+  const payload = `owner:${cleanSub}:${expiresAt}`;
   const sig = crypto
     .createHmac("sha256", getSigningSecret())
     .update(payload)
@@ -45,8 +130,8 @@ export function verifySessionToken(token: string | undefined): boolean {
   const providedSig = token.slice(dotIdx + 1);
 
   const parts = payload.split(":");
-  if (parts.length !== 2 || parts[0] !== "owner") return false;
-  const expiresAt = Number(parts[1]);
+  if (parts.length !== 3 || parts[0] !== "owner") return false;
+  const expiresAt = Number(parts[2]);
   if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return false;
 
   const expectedSig = crypto
@@ -54,8 +139,5 @@ export function verifySessionToken(token: string | undefined): boolean {
     .update(payload)
     .digest("hex");
 
-  const a = Buffer.from(providedSig);
-  const b = Buffer.from(expectedSig);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return timingSafeEqualStrings(providedSig, expectedSig);
 }

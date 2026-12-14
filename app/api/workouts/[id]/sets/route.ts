@@ -5,6 +5,11 @@ import {
   findBestCatalogExercise,
   syncWorkoutVolumeAndMuscles,
 } from "@/app/lib/workout-sets";
+import {
+  isPrismaNotFoundError,
+  parseFiniteNumber,
+  readJsonObject,
+} from "@/app/lib/api-utils";
 
 const setsParseSchema = {
   type: Type.OBJECT,
@@ -75,8 +80,9 @@ export async function POST(
       return NextResponse.json({ error: "Workout not found." }, { status: 404 });
     }
 
-    const body = await req.json();
-    const { exerciseId, sets, reps, weightKg, text } = body;
+    const parsedBody = await readJsonObject(req);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { exerciseId, sets, reps, weightKg, text } = parsedBody.data;
 
     if (text && String(text).trim()) {
       const cleanText = String(text).trim();
@@ -185,16 +191,17 @@ ${catalog.map((c) => c.name).join(", ")}`;
       return NextResponse.json({ error: "Exercise not found." }, { status: 404 });
     }
 
+    const safeSets = parseFiniteNumber(sets, { min: 1, max: 100 }) ?? 1;
+    const safeReps = parseFiniteNumber(reps, { min: 1, max: 500 });
+    const safeWeight = parseFiniteNumber(weightKg, { min: 0, max: 2000 });
+
     const row = await prisma.workoutExerciseSet.create({
       data: {
         workoutLogId,
         exerciseId: exId,
-        sets: Math.max(1, Math.round(Number(sets) || 1)),
-        reps: reps ? Math.max(1, Math.round(Number(reps))) : null,
-        weightKg:
-          weightKg !== undefined && weightKg !== null && weightKg !== ""
-            ? Number(weightKg)
-            : null,
+        sets: Math.round(safeSets),
+        reps: safeReps !== null ? Math.round(safeReps) : null,
+        weightKg: safeWeight,
       },
       include: { exercise: true },
     });
@@ -205,10 +212,9 @@ ${catalog.map((c) => c.name).join(", ")}`;
       { status: 201 }
     );
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error attaching sets:", error);
+    console.error("Error attaching sets:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to attach sets." },
+      { error: "Failed to attach sets." },
       { status: 500 }
     );
   }
@@ -238,10 +244,12 @@ export async function DELETE(
     const updatedWorkout = await syncWorkoutVolumeAndMuscles(workoutLogId);
     return NextResponse.json({ success: true, workoutLog: updatedWorkout });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error deleting set:", error);
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Workout set not found." }, { status: 404 });
+    }
+    console.error("Error deleting set:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to delete set." },
+      { error: "Failed to delete set." },
       { status: 500 }
     );
   }

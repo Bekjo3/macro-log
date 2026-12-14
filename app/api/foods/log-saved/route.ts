@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import {
+  isValidIsoDate,
+  parseFiniteNumber,
+  readJsonObject,
+} from "@/app/lib/api-utils";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { foodItemId, quantity = 1, mealSlot = "lunch", date } = body;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+
+    const { foodItemId, quantity = 1, mealSlot = "lunch", date } = parsed.data;
 
     const id = parseInt(String(foodItemId), 10);
-    if (isNaN(id)) {
+    if (isNaN(id) || id < 1) {
       return NextResponse.json(
         { error: "Valid foodItemId is required." },
         { status: 400 }
@@ -22,8 +29,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const todayDate = date || new Date().toISOString().slice(0, 10);
-    const parsedQty = Math.max(0.1, Number(quantity) || 1);
+    const todayDate =
+      typeof date === "string" && isValidIsoDate(date)
+        ? date
+        : new Date().toISOString().slice(0, 10);
+    const parsedQty = parseFiniteNumber(quantity, { min: 0.1, max: 50 }) ?? 1;
 
     // Zero AI calls: log saved FoodItem directly
     const logEntry = await prisma.dailyFoodLog.create({
@@ -31,17 +41,16 @@ export async function POST(req: NextRequest) {
         date: todayDate,
         foodItemId: foodItem.id,
         quantity: parsedQty,
-        mealSlot: String(mealSlot || "lunch"),
+        mealSlot: String(mealSlot || "lunch").slice(0, 40),
       },
       include: { foodItem: true },
     });
 
     return NextResponse.json({ logEntry, foodItem }, { status: 201 });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error logging saved food:", error);
+    console.error("Error logging saved food:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to log saved food." },
+      { error: "Failed to log saved food." },
       { status: 500 }
     );
   }
