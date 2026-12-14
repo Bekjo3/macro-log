@@ -63,13 +63,20 @@ model WorkoutLog {
 }
 
 model Exercise {
-  id               Int                  @id @default(autoincrement())
-  name             String               @unique
-  targetMuscle     String
-  secondaryMuscles String?
-  category         String
-  equipment        String?
-  workoutSets      WorkoutExerciseSet[]
+  id                Int                  @id @default(autoincrement())
+  name              String               @unique
+  targetMuscle      String
+  subRegion         String?
+  secondaryMuscles  String?
+  category          String
+  equipment         String?
+  level             String?
+  mechanic          String?
+  force             String?
+  imageUrl          String?
+  secondaryImageUrl String?
+  instructions      String?
+  workoutSets       WorkoutExerciseSet[]
 }
 
 model WorkoutExerciseSet {
