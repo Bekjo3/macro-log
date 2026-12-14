@@ -2,6 +2,7 @@ import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "../app/generated/prisma/client";
 import fs from "fs";
 import path from "path";
+import { resolveSqliteDbUrl } from "../app/lib/db-path";
 
 const RAW_IMAGE_BASE =
   "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
@@ -102,11 +103,20 @@ function inferSubRegion(name: string, targetMuscle: string): string {
   return targetMuscle;
 }
 
-const dbUrl = `file:${path.resolve(process.cwd(), "dev.db")}`;
+const dbUrl = resolveSqliteDbUrl();
 const adapter = new PrismaLibSql({ url: dbUrl });
 const prisma = new PrismaClient({ adapter } as never);
 
 async function main() {
+  const ifEmpty = process.argv.includes("--if-empty");
+  if (ifEmpty) {
+    const existingCount = await prisma.exercise.count();
+    if (existingCount > 0) {
+      console.log(`Seed skipped (--if-empty): ${existingCount} exercises already present.`);
+      return;
+    }
+  }
+
   await prisma.userProfile.upsert({
     where: { id: 1 },
     update: {},
