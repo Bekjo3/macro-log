@@ -48,7 +48,7 @@ model DailyFoodLog {
 ```
 
 ### `WorkoutLog`
-Parsed from fitness screenshots via Gemini Vision.
+Parsed from fitness screenshots or Apple Health import.
 
 ```prisma
 model WorkoutLog {
@@ -61,8 +61,58 @@ model WorkoutLog {
   avgHeartRate    Int?
   totalVolumeKg   Int?
   muscleGroups    String?              // e.g. "Chest, Triceps"
-  rawSummary      String               // raw Gemini JSON response for auditing
+  source          String               @default("screenshot") // "screenshot" | "apple_health"
+  elevationGainM  Int?
+  correctionNote  String?
+  rawSummary      String
+  createdAt       DateTime             @default(now())
   sets            WorkoutExerciseSet[]
+  laps            WorkoutLap[]
+  splits          WorkoutSplit[]
+}
+```
+
+### `TrainingGoal`
+Supports multiple active goals concurrently (`general`, `swimming`, `running`).
+
+```prisma
+model TrainingGoal {
+  id           Int      @id @default(autoincrement())
+  category     String   // "general" | "swimming" | "running"
+  title        String
+  targetMetric String?
+  currentFocus String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+```
+
+### `WorkoutLap` & `WorkoutSplit`
+Granular swimming lap telemetry (stroke style, duration, distance, stroke count) and running split telemetry (distance, duration, HR, elevation).
+
+```prisma
+model WorkoutLap {
+  id            Int        @id @default(autoincrement())
+  workoutLogId  Int
+  workoutLog    WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  lapNumber     Int
+  strokeType    String     // "freestyle" | "backstroke" | "breaststroke" | "butterfly" | "mixed" | "kickboard" | "unknown"
+  durationSec   Float
+  distanceM     Float
+  strokeCount   Int?
+  restSec       Float?
+  userCorrected Boolean    @default(false)
+}
+
+model WorkoutSplit {
+  id             Int        @id @default(autoincrement())
+  workoutLogId   Int
+  workoutLog     WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  splitNumber    Int
+  distanceM      Float
+  durationSec    Float
+  avgHeartRate   Int?
+  elevationGainM Float?
 }
 ```
 
@@ -265,3 +315,20 @@ AI session grader that takes today's completed sets/sports, current recovery lev
   }
 }
 ```
+
+---
+
+### `POST /api/workouts/import-health`
+Imports workouts with swim laps (`WorkoutLap`) and running splits (`WorkoutSplit`) from Apple Health `export.xml` or Health Auto Export / Apple Shortcuts JSON payloads.
+
+### `PATCH /api/workouts/[id]/laps`
+Applies user stroke corrections (bulk stroke reassignment or plain-text note) when Apple Watch misclassifies swim strokes.
+
+### `GET / POST / DELETE /api/workouts/[id]/sets`
+Attaches strength exercises, sets, reps, and weights to an existing gym workout via catalog IDs or plain-text lift parsing.
+
+### `GET / POST / PATCH / DELETE /api/goals`
+Manages multiple active `TrainingGoal` entries (`general`, `swimming`, `running`).
+
+### `POST /api/sports/grade`
+Computes deterministic multi-month trends across stored swim/run sessions and passes the trend summary + last 3–5 detailed sessions to Gemini for progression grading, stroke-readiness checks, and drill/session recommendations.
