@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import {
+  isValidIsoDate,
+  parseFiniteNumber,
+  readJsonObject,
+} from "@/app/lib/api-utils";
 
 const foodSchema = {
   type: Type.OBJECT,
@@ -56,30 +61,55 @@ const foodSchema = {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { description, mealSlot, date, save = true, parsedOverride } = body;
-    const todayDate = date || new Date().toISOString().slice(0, 10);
-    const slot = mealSlot || "lunch";
+    const parsedBody = await readJsonObject(req);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (parsedOverride) {
+    const {
+      description,
+      mealSlot,
+      date,
+      save = true,
+      parsedOverride,
+    } = parsedBody.data as Record<string, unknown>;
+    const todayDate =
+      typeof date === "string" && isValidIsoDate(date)
+        ? date
+        : new Date().toISOString().slice(0, 10);
+    const slot = String(mealSlot || "lunch").slice(0, 40);
+
+    if (parsedOverride && typeof parsedOverride === "object") {
+      const po = parsedOverride as Record<string, unknown>;
+      const foodName = String(po.name || "").trim().slice(0, 120);
+      if (!foodName) {
+        return NextResponse.json(
+          { error: "Food name is required." },
+          { status: 400 }
+        );
+      }
+      const cal = parseFiniteNumber(po.calories, { min: 0, max: 10000 }) ?? 0;
+      const prot = parseFiniteNumber(po.proteinG, { min: 0, max: 1000 }) ?? 0;
+      const carbs = parseFiniteNumber(po.carbsG, { min: 0, max: 1000 }) ?? 0;
+      const fat = parseFiniteNumber(po.fatG, { min: 0, max: 1000 }) ?? 0;
+      const qty = parseFiniteNumber(po.quantity, { min: 0.1, max: 50 }) ?? 1;
+
       const foodItem = await prisma.foodItem.upsert({
-        where: { name: String(parsedOverride.name).trim() },
+        where: { name: foodName },
         update: {
-          servingUnit: String(parsedOverride.servingUnit || "serving"),
-          calories: Number(parsedOverride.calories) || 0,
-          proteinG: Number(parsedOverride.proteinG) || 0,
-          carbsG: Number(parsedOverride.carbsG) || 0,
-          fatG: Number(parsedOverride.fatG) || 0,
-          isFasting: Boolean(parsedOverride.isFasting),
+          servingUnit: String(po.servingUnit || "serving").slice(0, 60),
+          calories: cal,
+          proteinG: prot,
+          carbsG: carbs,
+          fatG: fat,
+          isFasting: Boolean(po.isFasting),
         },
         create: {
-          name: String(parsedOverride.name).trim(),
-          servingUnit: String(parsedOverride.servingUnit || "serving"),
-          calories: Number(parsedOverride.calories) || 0,
-          proteinG: Number(parsedOverride.proteinG) || 0,
-          carbsG: Number(parsedOverride.carbsG) || 0,
-          fatG: Number(parsedOverride.fatG) || 0,
-          isFasting: Boolean(parsedOverride.isFasting),
+          name: foodName,
+          servingUnit: String(po.servingUnit || "serving").slice(0, 60),
+          calories: cal,
+          proteinG: prot,
+          carbsG: carbs,
+          fatG: fat,
+          isFasting: Boolean(po.isFasting),
         },
       });
 
@@ -87,7 +117,7 @@ export async function POST(req: NextRequest) {
         data: {
           date: todayDate,
           foodItemId: foodItem.id,
-          quantity: Number(parsedOverride.quantity) || 1,
+          quantity: qty,
           mealSlot: slot,
         },
         include: { foodItem: true },

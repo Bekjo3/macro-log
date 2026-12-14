@@ -4,6 +4,12 @@ import {
   findBestCatalogExercise,
   syncWorkoutVolumeAndMuscles,
 } from "@/app/lib/workout-sets";
+import {
+  isPrismaNotFoundError,
+  isValidIsoDate,
+  parseFiniteNumber,
+  readJsonObject,
+} from "@/app/lib/api-utils";
 
 export async function GET() {
   try {
@@ -31,7 +37,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+
     const {
       date,
       workoutType,
@@ -44,7 +52,7 @@ export async function POST(req: NextRequest) {
       elevationGainM,
       extractedExercises,
       rawSummary,
-    } = body;
+    } = parsed.data;
 
     if (!workoutType || activeCalories === undefined || durationMinutes === undefined) {
       return NextResponse.json(
@@ -54,40 +62,53 @@ export async function POST(req: NextRequest) {
     }
 
     const todayDate = new Date().toISOString().slice(0, 10);
+    const safeDate =
+      typeof date === "string" && isValidIsoDate(date) ? date : todayDate;
+
+    const safeActive = parseFiniteNumber(activeCalories, { min: 0, max: 20000 });
+    const safeDuration = parseFiniteNumber(durationMinutes, { min: 1, max: 1440 });
+    if (safeActive === null || safeDuration === null) {
+      return NextResponse.json(
+        { error: "activeCalories and durationMinutes must be valid numbers." },
+        { status: 400 }
+      );
+    }
+
+    const safeTotal = parseFiniteNumber(totalCalories, { min: 0, max: 25000 });
+    const safeHr = parseFiniteNumber(avgHeartRate, { min: 20, max: 260 });
+    const safeVol = parseFiniteNumber(totalVolumeKg, { min: 0, max: 500000 });
+    const safeElev = parseFiniteNumber(elevationGainM, { min: 0, max: 20000 });
 
     const workoutLog = await prisma.workoutLog.create({
       data: {
-        date: date || todayDate,
-        workoutType: String(workoutType),
-        activeCalories: Math.max(0, Math.round(Number(activeCalories) || 0)),
-        totalCalories: Math.max(
-          0,
-          Math.round(Number(totalCalories) || Number(activeCalories) || 0)
-        ),
-        durationMinutes: Math.max(1, Math.round(Number(durationMinutes) || 1)),
-        avgHeartRate: avgHeartRate ? Math.round(Number(avgHeartRate)) : null,
-        totalVolumeKg: totalVolumeKg ? Math.round(Number(totalVolumeKg)) : null,
-        muscleGroups: muscleGroups ? String(muscleGroups).trim() : null,
-        elevationGainM: elevationGainM ? Math.round(Number(elevationGainM)) : null,
-        rawSummary: rawSummary || "Saved workout",
+        date: safeDate,
+        workoutType: String(workoutType).trim().slice(0, 120),
+        activeCalories: Math.round(safeActive),
+        totalCalories: Math.round(safeTotal ?? safeActive),
+        durationMinutes: Math.max(1, Math.round(safeDuration)),
+        avgHeartRate: safeHr !== null ? Math.round(safeHr) : null,
+        totalVolumeKg: safeVol !== null ? Math.round(safeVol) : null,
+        muscleGroups: muscleGroups ? String(muscleGroups).trim().slice(0, 500) : null,
+        elevationGainM: safeElev !== null ? Math.round(safeElev) : null,
+        rawSummary: rawSummary ? String(rawSummary).slice(0, 2000) : "Saved workout",
       },
     });
 
     if (Array.isArray(extractedExercises) && extractedExercises.length > 0) {
-      for (const item of extractedExercises) {
-        if (!item?.name) continue;
+      for (const item of extractedExercises.slice(0, 100)) {
+        if (!item || typeof item !== "object" || !("name" in item) || !item.name) continue;
         const matched = await findBestCatalogExercise(String(item.name));
         if (!matched) continue;
+        const setCount = parseFiniteNumber((item as Record<string, unknown>).sets, { min: 1, max: 100 });
+        const repCount = parseFiniteNumber((item as Record<string, unknown>).reps, { min: 1, max: 500 });
+        const wKg = parseFiniteNumber((item as Record<string, unknown>).weightKg, { min: 0, max: 2000 });
         await prisma.workoutExerciseSet.create({
           data: {
             workoutLogId: workoutLog.id,
             exerciseId: matched.id,
-            sets: Math.max(1, Math.round(Number(item.sets) || 1)),
-            reps: item.reps ? Math.max(1, Math.round(Number(item.reps))) : null,
-            weightKg:
-              item.weightKg !== undefined && item.weightKg !== null
-                ? Number(item.weightKg)
-                : null,
+            sets: Math.round(setCount ?? 1),
+            reps: repCount !== null ? Math.round(repCount) : null,
+            weightKg: wKg,
           },
         });
       }
@@ -101,10 +122,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ workoutLog: fullWorkout }, { status: 201 });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error saving workout:", error);
+    console.error("Error saving workout:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to save workout." },
+      { error: "Failed to save workout." },
       { status: 500 }
     );
   }
@@ -112,33 +132,54 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const body = await req.json();
-    const id = parseInt(String(body.id), 10);
-    if (isNaN(id)) {
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+
+    const id = parseInt(String(parsed.data.id), 10);
+    if (isNaN(id) || id < 1) {
       return NextResponse.json({ error: "Valid workout ID is required." }, { status: 400 });
+    }
+
+    const { date, elevationGainM } = parsed.data;
+    if (date !== undefined && !isValidIsoDate(String(date))) {
+      return NextResponse.json(
+        { error: "date must be a valid YYYY-MM-DD date." },
+        { status: 400 }
+      );
+    }
+
+    let safeElev: number | null | undefined;
+    if (elevationGainM !== undefined) {
+      if (elevationGainM === null) {
+        safeElev = null;
+      } else {
+        const val = parseFiniteNumber(elevationGainM, { min: 0, max: 20000 });
+        if (val === null) {
+          return NextResponse.json(
+            { error: "elevationGainM must be a valid number." },
+            { status: 400 }
+          );
+        }
+        safeElev = Math.round(val);
+      }
     }
 
     const updated = await prisma.workoutLog.update({
       where: { id },
       data: {
-        ...(body.date && /^\d{4}-\d{2}-\d{2}$/.test(String(body.date))
-          ? { date: String(body.date) }
-          : {}),
-        ...(body.elevationGainM !== undefined
-          ? {
-              elevationGainM:
-                body.elevationGainM !== null ? Math.round(Number(body.elevationGainM)) : null,
-            }
-          : {}),
+        ...(date !== undefined ? { date: String(date) } : {}),
+        ...(safeElev !== undefined ? { elevationGainM: safeElev } : {}),
       },
     });
 
     return NextResponse.json({ workoutLog: updated });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error updating workout:", error);
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Workout not found." }, { status: 404 });
+    }
+    console.error("Error updating workout:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to update workout." },
+      { error: "Failed to update workout." },
       { status: 500 }
     );
   }
@@ -155,7 +196,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     const id = parseInt(idParam, 10);
-    if (isNaN(id)) {
+    if (isNaN(id) || id < 1) {
       return NextResponse.json({ error: "Invalid 'id'." }, { status: 400 });
     }
 
@@ -165,10 +206,12 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true, deletedId: id });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error deleting workout:", error);
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Workout not found." }, { status: 404 });
+    }
+    console.error("Error deleting workout:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to delete workout." },
+      { error: "Failed to delete workout." },
       { status: 500 }
     );
   }

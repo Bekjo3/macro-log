@@ -113,6 +113,26 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (files.length > 10) {
+      return NextResponse.json(
+        { error: "Maximum 10 screenshots per upload." },
+        { status: 400 }
+      );
+    }
+    for (const f of files) {
+      if (f.size > 10 * 1024 * 1024) {
+        return NextResponse.json(
+          { error: `Screenshot "${f.name}" exceeds the 10 MB size limit.` },
+          { status: 413 }
+        );
+      }
+      if (f.type && !f.type.startsWith("image/")) {
+        return NextResponse.json(
+          { error: `Unsupported file type for "${f.name}". Upload images only.` },
+          { status: 400 }
+        );
+      }
+    }
 
     // Process all images to base64 parts
     const imageParts = await Promise.all(
