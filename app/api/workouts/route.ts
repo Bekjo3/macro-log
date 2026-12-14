@@ -110,6 +110,40 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const id = parseInt(String(body.id), 10);
+    if (isNaN(id)) {
+      return NextResponse.json({ error: "Valid workout ID is required." }, { status: 400 });
+    }
+
+    const updated = await prisma.workoutLog.update({
+      where: { id },
+      data: {
+        ...(body.date && /^\d{4}-\d{2}-\d{2}$/.test(String(body.date))
+          ? { date: String(body.date) }
+          : {}),
+        ...(body.elevationGainM !== undefined
+          ? {
+              elevationGainM:
+                body.elevationGainM !== null ? Math.round(Number(body.elevationGainM)) : null,
+            }
+          : {}),
+      },
+    });
+
+    return NextResponse.json({ workoutLog: updated });
+  } catch (err: unknown) {
+    const error = err as Error;
+    console.error("Error updating workout:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to update workout." },
+      { status: 500 }
+    );
+  }
+}
+
 export async function DELETE(req: NextRequest) {
   try {
     const idParam = req.nextUrl.searchParams.get("id");

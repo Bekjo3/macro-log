@@ -93,6 +93,34 @@ export default function HealthImportPanel({
             <p className="text-red-600 dark:text-red-400 font-medium">{error}</p>
           )}
 
+          {/* How to Export Guide */}
+          <div className="p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 space-y-2">
+            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+              How to export from Apple Health (iPhone)
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <div>
+                <p className="font-medium text-zinc-800 dark:text-zinc-200 mb-1">
+                  Manual file export (full lap &amp; split history)
+                </p>
+                <ol className="list-decimal list-inside space-y-0.5">
+                  <li>Open the <strong>Health</strong> app on iPhone and tap your profile photo (top right).</li>
+                  <li>Scroll to the bottom and tap <strong>Export All Health Data</strong> &rarr; <strong>Export</strong>.</li>
+                  <li>Save or AirDrop <code className="font-mono text-zinc-800 dark:text-zinc-200">export.zip</code>, unzip it, open <code className="font-mono text-zinc-800 dark:text-zinc-200">apple_health_export/</code>, and upload <code className="font-mono text-zinc-800 dark:text-zinc-200">export.xml</code> below.</li>
+                </ol>
+              </div>
+              <div>
+                <p className="font-medium text-zinc-800 dark:text-zinc-200 mb-1">
+                  Automatic sync (after each swim or run)
+                </p>
+                <ul className="list-disc list-inside space-y-0.5">
+                  <li>Install <strong>Health Auto Export</strong> (iOS) and add a REST automation pointing to <code className="font-mono text-zinc-800 dark:text-zinc-200">/api/workouts/import-health</code>.</li>
+                  <li>Or create an Apple <strong>Shortcut</strong> triggered when a workout ends that sends your workout JSON payload via <code className="font-mono text-zinc-800 dark:text-zinc-200">POST</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* XML / File upload */}
             <div className="p-4 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
