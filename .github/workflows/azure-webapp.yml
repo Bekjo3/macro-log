@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_VERSION: "22.x"
-  AZURE_WEBAPP_NAME: "macrolog-app" # Match the Web App name you create in Azure Portal
+  NODE_VERSION: "24.x"
+  AZURE_WEBAPP_NAME: "macrolog"
 
 jobs:
   build:
