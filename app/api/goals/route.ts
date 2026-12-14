@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { isPrismaNotFoundError, readJsonObject } from "@/app/lib/api-utils";
 
 export async function GET() {
   try {
@@ -8,10 +9,9 @@ export async function GET() {
     });
     return NextResponse.json({ goals });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error fetching goals:", error);
+    console.error("Error fetching goals:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to fetch training goals." },
+      { error: "Failed to fetch training goals." },
       { status: 500 }
     );
   }
@@ -19,8 +19,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { category, title, targetMetric, currentFocus } = body;
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+    const { category, title, targetMetric, currentFocus } = parsed.data;
 
     if (!title || !String(title).trim()) {
       return NextResponse.json(
@@ -31,20 +32,19 @@ export async function POST(req: NextRequest) {
 
     const goal = await prisma.trainingGoal.create({
       data: {
-        category: String(category || "general").toLowerCase(),
-        title: String(title).trim(),
-        targetMetric: targetMetric ? String(targetMetric).trim() : null,
-        currentFocus: currentFocus ? String(currentFocus).trim() : null,
+        category: String(category || "general").trim().toLowerCase().slice(0, 50),
+        title: String(title).trim().slice(0, 200),
+        targetMetric: targetMetric ? String(targetMetric).trim().slice(0, 200) : null,
+        currentFocus: currentFocus ? String(currentFocus).trim().slice(0, 500) : null,
         isActive: true,
       },
     });
 
     return NextResponse.json({ goal }, { status: 201 });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error creating goal:", error);
+    console.error("Error creating goal:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to create goal." },
+      { error: "Failed to create goal." },
       { status: 500 }
     );
   }
@@ -52,35 +52,40 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const body = await req.json();
-    const id = parseInt(String(body.id), 10);
-    if (isNaN(id)) {
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+    const id = parseInt(String(parsed.data.id), 10);
+    if (isNaN(id) || id < 1) {
       return NextResponse.json({ error: "Valid goal ID is required." }, { status: 400 });
     }
+
+    const { title, category, targetMetric, currentFocus, isActive } = parsed.data;
 
     const goal = await prisma.trainingGoal.update({
       where: { id },
       data: {
-        ...(body.title !== undefined && { title: String(body.title).trim() }),
-        ...(body.category !== undefined && {
-          category: String(body.category).toLowerCase(),
+        ...(title !== undefined && { title: String(title).trim().slice(0, 200) }),
+        ...(category !== undefined && {
+          category: String(category).trim().toLowerCase().slice(0, 50),
         }),
-        ...(body.targetMetric !== undefined && {
-          targetMetric: body.targetMetric ? String(body.targetMetric).trim() : null,
+        ...(targetMetric !== undefined && {
+          targetMetric: targetMetric ? String(targetMetric).trim().slice(0, 200) : null,
         }),
-        ...(body.currentFocus !== undefined && {
-          currentFocus: body.currentFocus ? String(body.currentFocus).trim() : null,
+        ...(currentFocus !== undefined && {
+          currentFocus: currentFocus ? String(currentFocus).trim().slice(0, 500) : null,
         }),
-        ...(body.isActive !== undefined && { isActive: Boolean(body.isActive) }),
+        ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       },
     });
 
     return NextResponse.json({ goal });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error updating goal:", error);
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Training goal not found." }, { status: 404 });
+    }
+    console.error("Error updating goal:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to update goal." },
+      { error: "Failed to update goal." },
       { status: 500 }
     );
   }
@@ -90,17 +95,19 @@ export async function DELETE(req: NextRequest) {
   try {
     const idParam = req.nextUrl.searchParams.get("id");
     const id = idParam ? parseInt(idParam, 10) : NaN;
-    if (isNaN(id)) {
+    if (isNaN(id) || id < 1) {
       return NextResponse.json({ error: "Valid goal id is required." }, { status: 400 });
     }
 
     await prisma.trainingGoal.delete({ where: { id } });
     return NextResponse.json({ success: true, deletedId: id });
   } catch (err: unknown) {
-    const error = err as Error;
-    console.error("Error deleting goal:", error);
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Training goal not found." }, { status: 404 });
+    }
+    console.error("Error deleting goal:", err);
     return NextResponse.json(
-      { error: error.message || "Failed to delete goal." },
+      { error: "Failed to delete goal." },
       { status: 500 }
     );
   }
