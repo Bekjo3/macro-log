@@ -31,16 +31,15 @@ jobs:
       - name: Build Next.js production app
         run: npm run build
 
-      - name: Package deployment artifact
+      - name: Package deployment zip
         run: |
-          mkdir -p deploy_pkg
-          cp -r .next public prisma scripts app package.json package-lock.json next.config.ts prisma7.config.ts proxy.ts tsconfig.json node_modules deploy_pkg/
+          zip -q -r deploy.zip .next public prisma scripts app package.json package-lock.json next.config.ts prisma7.config.ts proxy.ts tsconfig.json node_modules
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: macrolog-azure-app
-          path: deploy_pkg
+          path: deploy.zip
 
   deploy:
     runs-on: ubuntu-latest
@@ -56,4 +55,4 @@ jobs:
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: .
+          package: deploy.zip
