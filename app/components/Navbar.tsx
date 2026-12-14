@@ -62,7 +62,26 @@ export default function Navbar() {
     <header className="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sticky top-0 z-50">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 sm:gap-8">
-          <Link href="/" className="flex items-center gap-1.5 py-1">
+          <Link href="/" className="flex items-center gap-2 py-1">
+            <svg
+              viewBox="0 0 256 256"
+              width="22"
+              height="22"
+              className="shrink-0"
+              aria-hidden="true"
+            >
+              <g className="fill-zinc-950 dark:fill-zinc-50">
+                <path d="M18 76 V18 H76 V40 H40 V76 Z" />
+                <path d="M180 18 H238 V76 H216 V40 H180 Z" />
+                <path d="M238 180 V238 H180 V216 H216 V180 Z" />
+                <path d="M76 238 H18 V180 H40 V216 H76 Z" />
+                <path d="M62 190 V66 H90 L127 103 L108 122 L90 104 V190 Z" />
+              </g>
+              <path
+                className="fill-emerald-600 dark:fill-emerald-500"
+                d="M119 134 L166 87 V66 H194 V190 H166 V125 L138 153 Z"
+              />
+            </svg>
             <span className="font-semibold text-base tracking-tight text-zinc-950 dark:text-zinc-50">
               MacroLog
             </span>
