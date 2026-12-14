@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">MacroLog logo</title>
+  <g id="symbol">
+    <!-- Viewfinder capture corners + left intake stem (#09090B obsidian) -->
+    <g fill="#09090B">
+      <path d="M18 76 V18 H76 V40 H40 V76 Z"/>
+      <path d="M180 18 H238 V76 H216 V40 H180 Z"/>
+      <path d="M238 180 V238 H180 V216 H216 V180 Z"/>
+      <path d="M76 238 H18 V180 H40 V216 H76 Z"/>
+      <path d="M62 190 V66 H90 L127 103 L108 122 L90 104 V190 Z"/>
+    </g>
+    <!-- Ascending output leg (#059669 emerald-600 for 3:1+ contrast on light backgrounds) -->
+    <path fill="#059669" d="M119 134 L166 87 V66 H194 V190 H166 V125 L138 153 Z"/>
+  </g>
+</svg>
