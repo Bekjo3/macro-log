@@ -5,18 +5,38 @@ import {
   parseAppleHealthXml,
   NormalizedHealthWorkout,
 } from "@/app/lib/health-import";
+import {
+  SESSION_COOKIE_NAME,
+  isAuthEnabled,
+  verifySessionToken,
+  verifyWebhookSecret,
+} from "@/app/lib/auth";
+
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export async function POST(req: NextRequest) {
   try {
-    const webhookSecret = process.env.HEALTH_WEBHOOK_SECRET;
-    if (webhookSecret) {
-      const provided = req.headers.get("x-webhook-secret");
-      if (provided !== webhookSecret) {
-        return NextResponse.json(
-          { error: "Unauthorized webhook secret." },
-          { status: 401 }
-        );
-      }
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES) {
+      return NextResponse.json(
+        { error: "Uploaded Health payload exceeds 20 MB limit." },
+        { status: 413 }
+      );
+    }
+
+    const webhookSecret = process.env.HEALTH_WEBHOOK_SECRET?.trim();
+    const hasSessionCookie =
+      isAuthEnabled() &&
+      verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+    const hasWebhookSecret = verifyWebhookSecret(
+      req.headers.get("x-webhook-secret")
+    );
+
+    if (webhookSecret && !hasSessionCookie && !hasWebhookSecret) {
+      return NextResponse.json(
+        { error: "Unauthorized webhook secret." },
+        { status: 401 }
+      );
     }
 
     const contentType = req.headers.get("content-type") || "";
@@ -31,17 +51,46 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      if (file.size > MAX_IMPORT_BYTES) {
+        return NextResponse.json(
+          { error: "Uploaded file exceeds 20 MB limit." },
+          { status: 413 }
+        );
+      }
       const text = await file.text();
       if (file.name.endsWith(".json")) {
-        workoutsToImport = normalizeHealthJsonPayload(JSON.parse(text));
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(text);
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid JSON inside uploaded file." },
+            { status: 400 }
+          );
+        }
+        workoutsToImport = normalizeHealthJsonPayload(parsedJson);
       } else {
         workoutsToImport = parseAppleHealthXml(text);
       }
     } else if (contentType.includes("text/xml") || contentType.includes("application/xml")) {
       const xmlText = await req.text();
+      if (Buffer.byteLength(xmlText, "utf8") > MAX_IMPORT_BYTES) {
+        return NextResponse.json(
+          { error: "XML payload exceeds 20 MB limit." },
+          { status: 413 }
+        );
+      }
       workoutsToImport = parseAppleHealthXml(xmlText);
     } else {
-      const jsonBody = await req.json();
+      let jsonBody: unknown;
+      try {
+        jsonBody = await req.json();
+      } catch {
+        return NextResponse.json(
+          { error: "Malformed JSON request body." },
+          { status: 400 }
+        );
+      }
       workoutsToImport = normalizeHealthJsonPayload(jsonBody);
     }
 
