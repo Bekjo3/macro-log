@@ -1,29 +1,39 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import DashboardClient from "@/app/components/DashboardClient";
 
-export default async function HomePage() {
-  const [profile, workoutCount, foodCount] = await Promise.all([
-    prisma.userProfile.findFirst({ where: { id: 1 } }),
-    prisma.workoutLog.count(),
-    prisma.foodItem.count(),
-  ]);
+async function DashboardData() {
+  await connection();
+  const todayDate = new Date().toISOString().slice(0, 10);
 
-  const recentWorkouts = await prisma.workoutLog.findMany({
-    take: 5,
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    select: {
-      id: true,
-      date: true,
-      workoutType: true,
-      activeCalories: true,
-      durationMinutes: true,
-      muscleGroups: true,
-    },
-  });
+  const [profile, workoutCount, foodCount, recentWorkouts, aggregateCalories, todayFoodLogs] =
+    await Promise.all([
+      prisma.userProfile.findFirst({ where: { id: 1 } }),
+      prisma.workoutLog.count(),
+      prisma.foodItem.count(),
+      prisma.workoutLog.findMany({
+        take: 5,
+        orderBy: [{ date: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          date: true,
+          workoutType: true,
+          activeCalories: true,
+          durationMinutes: true,
+          muscleGroups: true,
+        },
+      }),
+      prisma.workoutLog.aggregate({
+        _sum: { activeCalories: true },
+      }),
+      prisma.dailyFoodLog.findMany({
+        where: { date: todayDate },
+        include: { foodItem: true },
+        orderBy: { id: "desc" },
+      }),
+    ]);
 
-  const aggregateCalories = await prisma.workoutLog.aggregate({
-    _sum: { activeCalories: true },
-  });
   const totalCaloriesBurned = aggregateCalories._sum.activeCalories || 0;
 
   return (
@@ -33,6 +43,15 @@ export default async function HomePage() {
       foodCount={foodCount}
       totalCaloriesBurned={totalCaloriesBurned}
       recentWorkouts={recentWorkouts}
+      initialFoodLogs={todayFoodLogs}
     />
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<div className="py-12 text-center text-xs text-zinc-500">Loading dashboard...</div>}>
+      <DashboardData />
+    </Suspense>
   );
 }

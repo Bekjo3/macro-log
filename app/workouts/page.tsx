@@ -1,6 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
+import WorkoutSetsEditor, {
+  WorkoutSetItem,
+} from "@/app/components/WorkoutSetsEditor";
+import HealthImportPanel from "@/app/components/HealthImportPanel";
+import SwimLapsEditor, {
+  WorkoutLapItem,
+} from "@/app/components/SwimLapsEditor";
+import ExerciseCatalogPanel from "@/app/components/ExerciseCatalogPanel";
 
 interface ParsedWorkout {
   date: string;
@@ -11,7 +19,23 @@ interface ParsedWorkout {
   avgHeartRate: number | null;
   totalVolumeKg?: number | null;
   muscleGroups?: string | null;
+  elevationGainM?: number | null;
+  extractedExercises?: Array<{
+    name: string;
+    sets: number;
+    reps?: number;
+    weightKg?: number;
+  }>;
   rawSummary: string;
+}
+
+interface WorkoutSplitItem {
+  id: number;
+  splitNumber: number;
+  distanceM: number;
+  durationSec: number;
+  avgHeartRate: number | null;
+  elevationGainM: number | null;
 }
 
 interface WorkoutLogItem {
@@ -24,6 +48,11 @@ interface WorkoutLogItem {
   avgHeartRate: number | null;
   totalVolumeKg?: number | null;
   muscleGroups?: string | null;
+  elevationGainM?: number | null;
+  correctionNote?: string | null;
+  sets?: WorkoutSetItem[];
+  laps?: WorkoutLapItem[];
+  splits?: WorkoutSplitItem[];
   rawSummary: string;
 }
 
@@ -40,12 +69,28 @@ export default function WorkoutsPage() {
   const [parsedResult, setParsedResult] = useState<ParsedWorkout | null>(null);
   const [history, setHistory] = useState<WorkoutLogItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [expandedSetsId, setExpandedSetsId] = useState<number | null>(null);
+  const [expandedLapsId, setExpandedLapsId] = useState<number | null>(null);
+  const [preferredDate, setPreferredDate] = useState<string>("");
+  const [editingDateId, setEditingDateId] = useState<number | null>(null);
+  const [editingDateVal, setEditingDateVal] = useState<string>("");
+  const [isUpdatingDate, setIsUpdatingDate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  function getLocalDateStr(offsetDays = 0): string {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + offsetDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+
   useEffect(() => {
+    const urlDate = new URLSearchParams(window.location.search).get("date");
+    if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)) {
+      setPreferredDate(urlDate);
+    }
     fetchWorkouts();
   }, []);
 
@@ -160,7 +205,10 @@ export default function WorkoutsPage() {
         throw new Error(data.error || "Failed to analyze screenshots.");
       }
 
-      setParsedResult(data.parsed);
+      setParsedResult({
+        ...data.parsed,
+        date: preferredDate || data.parsed.date,
+      });
       setStatusMessage(
         attachedImages.length > 1
           ? `Extracted across all ${attachedImages.length} screenshots.`
@@ -203,6 +251,30 @@ export default function WorkoutsPage() {
     }
   }
 
+  async function handleUpdateWorkoutDate(id: number, nextDate: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+    setIsUpdatingDate(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/workouts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, date: nextDate }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update workout date.");
+      }
+      setEditingDateId(null);
+      setStatusMessage(`Moved workout #${id} to ${nextDate}.`);
+      await fetchWorkouts();
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setIsUpdatingDate(false);
+    }
+  }
+
   async function handleDeleteWorkout(id: number) {
     if (!confirm("Remove this workout from your log?")) return;
 
@@ -236,6 +308,21 @@ export default function WorkoutsPage() {
         </p>
       </div>
 
+      {preferredDate && (
+        <div className="px-3.5 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+          <span>
+            Target log date selected: <strong className="font-mono">{preferredDate}</strong> (screenshots parsed now will default to this date)
+          </span>
+          <button
+            type="button"
+            onClick={() => setPreferredDate("")}
+            className="underline font-medium hover:opacity-80"
+          >
+            Reset to auto
+          </button>
+        </div>
+      )}
+
       {/* Notifications */}
       {error && (
         <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm flex items-start justify-between dark:bg-red-950/40 dark:border-red-900/60 dark:text-red-300">
@@ -260,6 +347,14 @@ export default function WorkoutsPage() {
           </button>
         </div>
       )}
+
+      {/* Apple Health / Watch Telemetry Import */}
+      <HealthImportPanel
+        onImported={(msg) => {
+          setStatusMessage(msg);
+          fetchWorkouts();
+        }}
+      />
 
       {/* Upload & Parsed Output Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
@@ -375,14 +470,47 @@ export default function WorkoutsPage() {
 
         {/* Parsed Result Column */}
         <div className="lg:col-span-6 space-y-3 sm:space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
               Extracted metrics
             </h2>
             {parsedResult && (
-              <span className="text-xs font-mono text-zinc-500">
-                {parsedResult.date}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setParsedResult({
+                      ...parsedResult,
+                      date: getLocalDateStr(-1),
+                    })
+                  }
+                  className="px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-[11px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  Yesterday
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setParsedResult({
+                      ...parsedResult,
+                      date: getLocalDateStr(0),
+                    })
+                  }
+                  className="px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-[11px] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                >
+                  Today
+                </button>
+                <input
+                  type="date"
+                  value={parsedResult.date}
+                  onChange={(e) =>
+                    e.target.value &&
+                    setParsedResult({ ...parsedResult, date: e.target.value })
+                  }
+                  aria-label="Workout date"
+                  className="text-xs font-mono px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
+                />
+              </div>
             )}
           </div>
 
@@ -532,16 +660,80 @@ export default function WorkoutsPage() {
                       <p className="font-semibold text-sm text-zinc-950 dark:text-zinc-100">
                         {workout.workoutType}
                       </p>
-                      <p className="text-[11px] font-mono text-zinc-500">
-                        {workout.date}
-                      </p>
+                      {editingDateId === workout.id ? (
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <input
+                            type="date"
+                            value={editingDateVal}
+                            onChange={(e) => setEditingDateVal(e.target.value)}
+                            className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                          />
+                          <button
+                            type="button"
+                            disabled={isUpdatingDate}
+                            onClick={() =>
+                              handleUpdateWorkoutDate(workout.id, editingDateVal)
+                            }
+                            className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 underline"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDateId(null)}
+                            className="text-[11px] text-zinc-500 underline"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-[11px] font-mono text-zinc-500">
+                            {workout.date}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDateId(workout.id);
+                              setEditingDateVal(workout.date);
+                            }}
+                            className="text-[10px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 underline"
+                          >
+                            Edit date
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <button
-                      onClick={() => handleDeleteWorkout(workout.id)}
-                      className="text-xs text-red-600 hover:text-red-700 py-1 px-2 -mr-1"
-                    >
-                      Delete
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {/swim/i.test(workout.workoutType) && (
+                        <button
+                          onClick={() =>
+                            setExpandedLapsId(
+                              expandedLapsId === workout.id ? null : workout.id
+                            )
+                          }
+                          className="text-xs text-blue-700 dark:text-blue-400 underline py-1 px-2"
+                        >
+                          Laps ({workout.laps?.length || 0})
+                        </button>
+                      )}
+                      <button
+                        onClick={() =>
+                          setExpandedSetsId(
+                            expandedSetsId === workout.id ? null : workout.id
+                          )
+                        }
+                        className="text-xs text-zinc-700 dark:text-zinc-300 underline py-1 px-2"
+                      >
+                        Sets ({workout.sets?.length || 0})
+                      </button>
+                      <button
+                        onClick={() => handleDeleteWorkout(workout.id)}
+                        className="text-xs text-red-600 hover:text-red-700 py-1 px-2 -mr-1"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-1 border-t border-zinc-100 dark:border-zinc-800/80 text-xs">
@@ -564,6 +756,31 @@ export default function WorkoutsPage() {
                       </span>
                     </div>
                   </div>
+
+                  {(workout.muscleGroups || workout.elevationGainM) && (
+                    <p className="text-[11px] text-zinc-500">
+                      {workout.muscleGroups ? `Muscles: ${workout.muscleGroups}` : ""}
+                      {workout.totalVolumeKg ? ` • ${workout.totalVolumeKg.toLocaleString()} kg` : ""}
+                      {workout.elevationGainM ? ` • ${workout.elevationGainM}m elev` : ""}
+                    </p>
+                  )}
+
+                  {expandedSetsId === workout.id && (
+                    <WorkoutSetsEditor
+                      workoutId={workout.id}
+                      sets={workout.sets || []}
+                      onUpdated={fetchWorkouts}
+                    />
+                  )}
+
+                  {expandedLapsId === workout.id && (
+                    <SwimLapsEditor
+                      workoutId={workout.id}
+                      laps={workout.laps || []}
+                      correctionNote={workout.correctionNote}
+                      onUpdated={fetchWorkouts}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -585,39 +802,132 @@ export default function WorkoutsPage() {
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                     {history.map((workout) => (
-                      <tr
-                        key={workout.id}
-                        className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors"
-                      >
-                        <td className="py-3 px-4 font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                          {workout.date}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-zinc-950 dark:text-zinc-100">
-                          {workout.workoutType}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-zinc-950 dark:text-zinc-100">
-                          {workout.activeCalories}{" "}
-                          <span className="text-xs font-normal text-zinc-500">kcal</span>
-                        </td>
-                        <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
-                          {workout.totalCalories}{" "}
-                          <span className="text-xs font-normal text-zinc-500">kcal</span>
-                        </td>
-                        <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300">
-                          {workout.durationMinutes} min
-                        </td>
-                        <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
-                          {workout.avgHeartRate ? `${workout.avgHeartRate} bpm` : "—"}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            onClick={() => handleDeleteWorkout(workout.id)}
-                            className="text-xs text-red-600 hover:text-red-700 font-medium"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
+                      <Fragment key={workout.id}>
+                        <tr className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                          <td className="py-3 px-4 font-mono text-xs text-zinc-600 dark:text-zinc-400">
+                            {editingDateId === workout.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="date"
+                                  value={editingDateVal}
+                                  onChange={(e) => setEditingDateVal(e.target.value)}
+                                  className="text-xs font-mono px-1.5 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isUpdatingDate}
+                                  onClick={() =>
+                                    handleUpdateWorkoutDate(workout.id, editingDateVal)
+                                  }
+                                  className="text-[11px] font-sans font-medium text-emerald-700 dark:text-emerald-400 underline"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingDateId(null)}
+                                  className="text-[11px] font-sans text-zinc-500 underline"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <span>{workout.date}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingDateId(workout.id);
+                                    setEditingDateVal(workout.date);
+                                  }}
+                                  className="text-[11px] font-sans text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 underline"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-zinc-950 dark:text-zinc-100">
+                              {workout.workoutType}
+                            </div>
+                            {(workout.muscleGroups || workout.elevationGainM) && (
+                              <div className="text-[11px] text-zinc-500">
+                                {workout.muscleGroups || ""}
+                                {workout.totalVolumeKg ? ` • ${workout.totalVolumeKg.toLocaleString()} kg` : ""}
+                                {workout.elevationGainM ? ` • ${workout.elevationGainM}m elev` : ""}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-zinc-950 dark:text-zinc-100">
+                            {workout.activeCalories}{" "}
+                            <span className="text-xs font-normal text-zinc-500">kcal</span>
+                          </td>
+                          <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
+                            {workout.totalCalories}{" "}
+                            <span className="text-xs font-normal text-zinc-500">kcal</span>
+                          </td>
+                          <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300">
+                            {workout.durationMinutes} min
+                          </td>
+                          <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
+                            {workout.avgHeartRate ? `${workout.avgHeartRate} bpm` : "—"}
+                          </td>
+                          <td className="py-3 px-4 text-right space-x-3">
+                            {/swim/i.test(workout.workoutType) && (
+                              <button
+                                onClick={() =>
+                                  setExpandedLapsId(
+                                    expandedLapsId === workout.id ? null : workout.id
+                                  )
+                                }
+                                className="text-xs text-blue-700 hover:text-blue-900 dark:text-blue-400 font-medium underline"
+                              >
+                                Laps ({workout.laps?.length || 0})
+                              </button>
+                            )}
+                            <button
+                              onClick={() =>
+                                setExpandedSetsId(
+                                  expandedSetsId === workout.id ? null : workout.id
+                                )
+                              }
+                              className="text-xs text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white font-medium underline"
+                            >
+                              Sets ({workout.sets?.length || 0})
+                            </button>
+                            <button
+                              onClick={() => handleDeleteWorkout(workout.id)}
+                              className="text-xs text-red-600 hover:text-red-700 font-medium"
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                        {expandedSetsId === workout.id && (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-3 bg-zinc-50/40 dark:bg-zinc-950/30">
+                              <WorkoutSetsEditor
+                                workoutId={workout.id}
+                                sets={workout.sets || []}
+                                onUpdated={fetchWorkouts}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                        {expandedLapsId === workout.id && (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-3 bg-zinc-50/40 dark:bg-zinc-950/30">
+                              <SwimLapsEditor
+                                workoutId={workout.id}
+                                laps={workout.laps || []}
+                                correctionNote={workout.correctionNote}
+                                onUpdated={fetchWorkouts}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -626,6 +936,9 @@ export default function WorkoutsPage() {
           </>
         )}
       </div>
+
+      {/* Exercise Catalog */}
+      <ExerciseCatalogPanel />
     </div>
   );
 }
