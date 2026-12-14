@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { isValidIsoMonth } from "@/app/lib/api-utils";
 
 export interface CalendarDaySummary {
   date: string;
@@ -37,8 +38,14 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const now = new Date();
     const defaultMonth = now.toISOString().slice(0, 7); // YYYY-MM
-    const monthParam = searchParams.get("month") || defaultMonth;
-    const month = /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : defaultMonth;
+    const monthParam = searchParams.get("month");
+    if (monthParam && !isValidIsoMonth(monthParam)) {
+      return NextResponse.json(
+        { error: "month must be a valid YYYY-MM value." },
+        { status: 400 }
+      );
+    }
+    const month = monthParam || defaultMonth;
 
     const [yearStr, monStr] = month.split("-");
     const year = parseInt(yearStr, 10);

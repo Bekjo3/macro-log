@@ -110,9 +110,14 @@ export function normalizeHealthJsonPayload(
     : [];
 
   const today = new Date().toISOString().slice(0, 10);
+  const safeNum = (v: unknown, fallback = 0): number => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
 
   return rawList
     .filter((item) => item && (item.workoutType || item.name || item.activity))
+    .slice(0, 50)
     .map((item) => {
       const dateRaw = String(
         item.date || item.startDate || item.start || today
@@ -121,87 +126,109 @@ export function normalizeHealthJsonPayload(
 
       const workoutType = String(
         item.workoutType || item.name || item.activity || "Workout"
-      ).trim();
+      )
+        .trim()
+        .slice(0, 120);
 
-      const durationMinutes = Math.max(
-        1,
-        Math.round(
-          Number(item.durationMinutes) ||
-            (Number(item.duration_seconds || item.durationSec || item.duration) >
-            240
-              ? Number(item.duration_seconds || item.durationSec || item.duration) /
-                60
-              : Number(item.duration)) ||
-            1
-        )
+      const rawSec = safeNum(
+        item.duration_seconds ?? item.durationSec ?? item.duration,
+        0
       );
+      const rawMins = safeNum(item.durationMinutes, 0);
+      const computedMins =
+        rawMins > 0
+          ? rawMins
+          : rawSec > 240
+          ? rawSec / 60
+          : rawSec > 0
+          ? rawSec
+          : 1;
+      const durationMinutes = Math.min(1440, Math.max(1, Math.round(computedMins)));
 
-      const activeCalories = Math.max(
-        0,
-        Math.round(
-          Number(
-            item.activeCalories ??
-              item.active_calories ??
-              item.activeEnergyBurned ??
+      const activeCalories = Math.min(
+        20000,
+        Math.max(
+          0,
+          Math.round(
+            safeNum(
+              item.activeCalories ??
+                item.active_calories ??
+                item.activeEnergyBurned,
               0
+            )
           )
         )
       );
-      const totalCalories = Math.max(
-        activeCalories,
-        Math.round(Number(item.totalCalories ?? item.total_calories ?? activeCalories))
+      const totalCalories = Math.min(
+        25000,
+        Math.max(
+          activeCalories,
+          Math.round(
+            safeNum(item.totalCalories ?? item.total_calories, activeCalories)
+          )
+        )
       );
 
+      const hrRaw = safeNum(
+        item.avgHeartRate ?? item.avg_heart_rate ?? item.heartRate,
+        0
+      );
       const avgHeartRate =
-        item.avgHeartRate || item.avg_heart_rate || item.heartRate
-          ? Math.round(
-              Number(item.avgHeartRate || item.avg_heart_rate || item.heartRate)
-            )
-          : null;
+        hrRaw >= 20 && hrRaw <= 260 ? Math.round(hrRaw) : null;
 
+      const elevRaw = safeNum(item.elevationGainM ?? item.elevationGain, NaN);
       const elevationGainM =
-        item.elevationGainM !== undefined || item.elevationGain !== undefined
-          ? Math.round(Number(item.elevationGainM ?? item.elevationGain))
+        Number.isFinite(elevRaw) && elevRaw >= 0 && elevRaw <= 20000
+          ? Math.round(elevRaw)
           : null;
 
-      const rawLaps = Array.isArray(item.laps) ? item.laps : [];
+      const rawLaps = Array.isArray(item.laps) ? item.laps.slice(0, 500) : [];
       const laps: NormalizedLapInput[] = rawLaps.map(
-        (lap: Record<string, unknown>, idx: number) => ({
-          lapNumber: Number(lap.lapNumber || idx + 1),
-          strokeType: normalizeStrokeName(
-            lap.strokeType || lap.stroke || lap.strokeStyle
-          ),
-          durationSec: Math.max(1, Number(lap.durationSec || lap.duration || 45)),
-          distanceM: Math.max(1, Number(lap.distanceM || lap.distance || 25)),
-          strokeCount:
-            lap.strokeCount !== undefined && lap.strokeCount !== null
-              ? Math.round(Number(lap.strokeCount))
-              : null,
-          restSec:
-            lap.restSec !== undefined && lap.restSec !== null
-              ? Number(lap.restSec)
-              : null,
-        })
+        (lap: Record<string, unknown>, idx: number) => {
+          const sc = safeNum(lap.strokeCount, NaN);
+          const rs = safeNum(lap.restSec, NaN);
+          return {
+            lapNumber: Math.max(1, Math.round(safeNum(lap.lapNumber, idx + 1))),
+            strokeType: normalizeStrokeName(
+              lap.strokeType || lap.stroke || lap.strokeStyle
+            ),
+            durationSec: Math.max(
+              1,
+              safeNum(lap.durationSec ?? lap.duration, 45)
+            ),
+            distanceM: Math.max(1, safeNum(lap.distanceM ?? lap.distance, 25)),
+            strokeCount:
+              Number.isFinite(sc) && sc >= 0 ? Math.round(sc) : null,
+            restSec: Number.isFinite(rs) && rs >= 0 ? rs : null,
+          };
+        }
       );
 
-      const rawSplits = Array.isArray(item.splits) ? item.splits : [];
+      const rawSplits = Array.isArray(item.splits) ? item.splits.slice(0, 500) : [];
       const splits: NormalizedSplitInput[] = rawSplits.map(
-        (split: Record<string, unknown>, idx: number) => ({
-          splitNumber: Number(split.splitNumber || idx + 1),
-          distanceM: Math.max(1, Number(split.distanceM || split.distance || 1000)),
-          durationSec: Math.max(
-            1,
-            Number(split.durationSec || split.duration || 300)
-          ),
-          avgHeartRate:
-            split.avgHeartRate !== undefined && split.avgHeartRate !== null
-              ? Math.round(Number(split.avgHeartRate))
-              : null,
-          elevationGainM:
-            split.elevationGainM !== undefined && split.elevationGainM !== null
-              ? Number(split.elevationGainM)
-              : null,
-        })
+        (split: Record<string, unknown>, idx: number) => {
+          const splitHr = safeNum(split.avgHeartRate, NaN);
+          const splitElev = safeNum(split.elevationGainM, NaN);
+          return {
+            splitNumber: Math.max(
+              1,
+              Math.round(safeNum(split.splitNumber, idx + 1))
+            ),
+            distanceM: Math.max(
+              1,
+              safeNum(split.distanceM ?? split.distance, 1000)
+            ),
+            durationSec: Math.max(
+              1,
+              safeNum(split.durationSec ?? split.duration, 300)
+            ),
+            avgHeartRate:
+              Number.isFinite(splitHr) && splitHr >= 20 && splitHr <= 260
+                ? Math.round(splitHr)
+                : null,
+            elevationGainM: Number.isFinite(splitElev) ? splitElev : null,
+          };
+        }
       );
 
       return {

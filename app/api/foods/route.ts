@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { isPrismaNotFoundError } from "@/app/lib/api-utils";
 
 export async function GET(req: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function DELETE(req: NextRequest) {
 
     if (logIdParam) {
       const logId = parseInt(logIdParam, 10);
-      if (isNaN(logId)) {
+      if (isNaN(logId) || logId < 1) {
         return NextResponse.json({ error: "Invalid logId." }, { status: 400 });
       }
       await prisma.dailyFoodLog.delete({ where: { id: logId } });
@@ -58,8 +59,12 @@ export async function DELETE(req: NextRequest) {
 
     if (idParam) {
       const id = parseInt(idParam, 10);
-      if (isNaN(id)) {
+      if (isNaN(id) || id < 1) {
         return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+      }
+      const existing = await prisma.foodItem.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json({ error: "Food item not found." }, { status: 404 });
       }
       await prisma.dailyFoodLog.deleteMany({ where: { foodItemId: id } });
       await prisma.foodItem.delete({ where: { id } });
@@ -73,9 +78,12 @@ export async function DELETE(req: NextRequest) {
   } catch (err: unknown) {
     const error = err as Error & { digest?: string };
     if (error.digest === "NEXT_PRERENDER_INTERRUPTED") throw err;
+    if (isPrismaNotFoundError(err)) {
+      return NextResponse.json({ error: "Food entry not found." }, { status: 404 });
+    }
     console.error("Error deleting food entry:", error);
     return NextResponse.json(
-      { error: error.message || "Failed to delete food entry." },
+      { error: "Failed to delete food entry." },
       { status: 500 }
     );
   }
