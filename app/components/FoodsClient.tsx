@@ -46,9 +46,17 @@ export default function FoodsClient({
   initialTsomMode,
   todayDate,
 }: FoodsClientProps) {
+  const [selectedDate, setSelectedDate] = useState<string>(todayDate);
   const [foods, setFoods] = useState<FoodItemRecord[]>(initialFoods);
   const [logs, setLogs] = useState<DailyFoodLogRecord[]>(initialLogs);
   const [tsomMode, setTsomMode] = useState<boolean>(initialTsomMode);
+
+  function getOffsetDate(baseIso: string, deltaDays: number): string {
+    const [y, m, d] = baseIso.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+  const yesterdayDate = getOffsetDate(todayDate, -1);
 
   const [description, setDescription] = useState("");
   const [mealSlot, setMealSlot] = useState("lunch");
@@ -63,10 +71,10 @@ export default function FoodsClient({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const refreshFoods = useCallback(
-    async (activeTsom: boolean) => {
+    async (activeTsom: boolean, targetDate: string) => {
       try {
         const res = await fetch(
-          `/api/foods?tsomOnly=${activeTsom ? "true" : "false"}&date=${todayDate}`
+          `/api/foods?tsomOnly=${activeTsom ? "true" : "false"}&date=${targetDate}`
         );
         if (res.ok) {
           const data = await res.json();
@@ -77,19 +85,34 @@ export default function FoodsClient({
         console.error("Failed to refresh food library:", err);
       }
     },
-    [todayDate]
+    []
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlDate = params.get("date");
+    if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate) && urlDate !== todayDate) {
+      setSelectedDate(urlDate);
+      refreshFoods(initialTsomMode, urlDate);
+    }
+  }, [initialTsomMode, refreshFoods, todayDate]);
 
   useEffect(() => {
     function onTsomChanged(e: Event) {
       const custom = e as CustomEvent<{ tsomMode: boolean }>;
       const next = Boolean(custom.detail?.tsomMode);
       setTsomMode(next);
-      refreshFoods(next);
+      refreshFoods(next, selectedDate);
     }
     window.addEventListener("tsom-mode-changed", onTsomChanged);
     return () => window.removeEventListener("tsom-mode-changed", onTsomChanged);
-  }, [refreshFoods]);
+  }, [refreshFoods, selectedDate]);
+
+  async function handleDateChange(nextDate: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+    setSelectedDate(nextDate);
+    await refreshFoods(tsomMode, nextDate);
+  }
 
   async function handleParsePreview(e: React.FormEvent) {
     e.preventDefault();
@@ -106,7 +129,7 @@ export default function FoodsClient({
         body: JSON.stringify({
           description: description.trim(),
           mealSlot,
-          date: todayDate,
+          date: selectedDate,
           save: false,
         }),
       });
@@ -136,7 +159,7 @@ export default function FoodsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mealSlot,
-          date: todayDate,
+          date: selectedDate,
           parsedOverride: preview,
         }),
       });
@@ -144,10 +167,12 @@ export default function FoodsClient({
       if (!res.ok) {
         throw new Error(data.error || "Failed to save food item.");
       }
-      setStatusMessage(`Saved "${data.foodItem.name}" and logged to ${mealSlot}.`);
+      setStatusMessage(
+        `Saved "${data.foodItem.name}" and logged to ${mealSlot} (${selectedDate}).`
+      );
       setPreview(null);
       setDescription("");
-      await refreshFoods(tsomMode);
+      await refreshFoods(tsomMode, selectedDate);
     } catch (err: unknown) {
       setError((err as Error).message);
     } finally {
@@ -169,7 +194,7 @@ export default function FoodsClient({
           foodItemId: food.id,
           quantity: qty,
           mealSlot,
-          date: todayDate,
+          date: selectedDate,
         }),
       });
       const data = await res.json();
@@ -177,9 +202,9 @@ export default function FoodsClient({
         throw new Error(data.error || "Failed to log saved food.");
       }
       setStatusMessage(
-        `Logged ${qty}x ${food.name} (${mealSlot}) with 0 AI calls.`
+        `Logged ${qty}x ${food.name} (${mealSlot} on ${selectedDate}) with 0 AI calls.`
       );
-      await refreshFoods(tsomMode);
+      await refreshFoods(tsomMode, selectedDate);
     } catch (err: unknown) {
       setError((err as Error).message);
     } finally {
@@ -207,7 +232,7 @@ export default function FoodsClient({
         method: "DELETE",
       });
       if (res.ok) {
-        await refreshFoods(tsomMode);
+        await refreshFoods(tsomMode, selectedDate);
       }
     } catch (err) {
       console.error("Failed to delete food item:", err);
@@ -234,14 +259,65 @@ export default function FoodsClient({
 
   return (
     <div className="space-y-8 sm:space-y-10">
-      <div className="space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-          Food library &amp; meal log
-        </h1>
-        <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
-          Log once, reuse forever. Describe new meals in plain text once to save macros, then tap saved items to re-log with zero extra AI calls.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5">
+        <div className="space-y-1.5">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+            Food library &amp; meal log
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
+            Log once, reuse forever. Describe new meals in plain text once to save macros, then tap saved items to re-log with zero extra AI calls.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleDateChange(todayDate)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              selectedDate === todayDate
+                ? "bg-zinc-950 text-white border-zinc-950 dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100"
+                : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            }`}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDateChange(yesterdayDate)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              selectedDate === yesterdayDate
+                ? "bg-zinc-950 text-white border-zinc-950 dark:bg-zinc-100 dark:text-zinc-950 dark:border-zinc-100"
+                : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            }`}
+          >
+            Yesterday
+          </button>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => {
+              if (e.target.value) handleDateChange(e.target.value);
+            }}
+            aria-label="Log date"
+            className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-zinc-900 dark:text-zinc-100"
+          />
+        </div>
       </div>
+
+      {selectedDate !== todayDate && (
+        <div className="px-3.5 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+          <span>
+            Backfilling meals for <strong className="font-mono">{selectedDate}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => handleDateChange(todayDate)}
+            className="underline font-medium hover:opacity-80"
+          >
+            Return to today
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm flex items-center justify-between dark:bg-red-950/40 dark:border-red-900/60 dark:text-red-300">
@@ -387,7 +463,7 @@ export default function FoodsClient({
               Saved food library ({visibleFoods.length})
             </h2>
             <p className="text-xs text-zinc-500">
-              Tap &ldquo;+ Log&rdquo; to add to today&apos;s {mealSlot} with zero AI calls.
+              Tap &ldquo;+ Log&rdquo; to add to {selectedDate === todayDate ? "today's" : `${selectedDate}'s`} {mealSlot} with zero AI calls.
             </p>
           </div>
           <input
@@ -480,11 +556,11 @@ export default function FoodsClient({
         )}
       </div>
 
-      {/* Today's Food Log */}
+      {/* Selected Date Food Log */}
       <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 bg-white dark:bg-zinc-900 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-            Today&apos;s logged meals ({todayDate})
+            {selectedDate === todayDate ? "Today's logged meals" : "Logged meals"} ({selectedDate})
           </h2>
           <div className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
             {Math.round(totals.calories)} kcal &bull; {Math.round(totals.protein)}g P &bull;{" "}
@@ -494,7 +570,7 @@ export default function FoodsClient({
 
         {logs.length === 0 ? (
           <p className="text-xs text-zinc-500 py-4 text-center">
-            No meals logged today yet.
+            No meals logged {selectedDate === todayDate ? "today" : `on ${selectedDate}`} yet.
           </p>
         ) : (
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
