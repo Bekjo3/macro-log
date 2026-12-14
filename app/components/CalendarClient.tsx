@@ -45,7 +45,11 @@ function formatMonthTitle(monthStr: string): string {
   });
 }
 
-export default function CalendarClient() {
+export default function CalendarClient({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const [todayStr, setTodayStr] = useState("");
   const [month, setMonth] = useState("");
   const [calendarData, setCalendarData] = useState<CalendarResponse | null>(null);
@@ -123,12 +127,22 @@ export default function CalendarClient() {
   const activeDay = calendarData?.days[selectedDate] || null;
 
   return (
-    <div className="space-y-8 sm:space-y-10">
-      <div className="border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div id="calendar-section" className="space-y-6 sm:space-y-8">
+      <div
+        className={`${
+          embedded ? "pt-2" : "border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5"
+        } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+      >
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-            Training &amp; Nutrition Calendar
-          </h1>
+          {embedded ? (
+            <h2 className="text-base sm:text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              Training &amp; Nutrition Calendar
+            </h2>
+          ) : (
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              Training &amp; Nutrition Calendar
+            </h1>
+          )}
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
             Track daily calorie and protein targets hit, workouts completed, and backfill missed days.
           </p>
