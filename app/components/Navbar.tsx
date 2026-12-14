@@ -52,6 +52,7 @@ export default function Navbar() {
 
   const navLinks = [
     { href: "/", label: "Dashboard" },
+    { href: "/training", label: "Training" },
     { href: "/workouts", label: "Workouts" },
     { href: "/recovery", label: "Recovery" },
     { href: "/foods", label: "Foods" },

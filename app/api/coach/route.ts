@@ -45,8 +45,9 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const today = searchParams.get("date") || new Date().toISOString().slice(0, 10);
 
-    const [profile, todayWorkouts, todayFoodLogs] = await Promise.all([
+    const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),
+      prisma.trainingGoal.findMany({ where: { isActive: true } }),
       prisma.workoutLog.findMany({ where: { date: today } }),
       prisma.dailyFoodLog.findMany({
         where: { date: today },
@@ -104,7 +105,19 @@ USER STATS & TRAINING DIRECTIVE:
 - Current Weight: ${currentWeight ? `${currentWeight} kg` : "Not specified"}
 - Target Weight: ${targetWeight ? `${targetWeight} kg` : "Not specified"}
 - Height: ${height ? `${height} cm` : "Not specified"}
-- User's Goal Directive: "${trainingDirective || "Not specified"}"
+- User's Main Directive: "${trainingDirective || "Not specified"}"
+- Active Multi-Sport Goals: ${
+  activeGoals.length > 0
+    ? JSON.stringify(
+        activeGoals.map((g) => ({
+          category: g.category,
+          title: g.title,
+          targetMetric: g.targetMetric,
+          currentFocus: g.currentFocus,
+        }))
+      )
+    : "None"
+}
 
 TODAY'S ACTIVITY:
 - Workouts Logged: ${

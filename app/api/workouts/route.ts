@@ -13,6 +13,8 @@ export async function GET() {
           include: { exercise: true },
           orderBy: { id: "asc" },
         },
+        laps: { orderBy: { lapNumber: "asc" } },
+        splits: { orderBy: { splitNumber: "asc" } },
       },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     });
