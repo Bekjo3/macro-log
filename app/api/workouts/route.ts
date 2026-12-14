@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import {
+  findBestCatalogExercise,
+  syncWorkoutVolumeAndMuscles,
+} from "@/app/lib/workout-sets";
 
 export async function GET() {
   try {
     const workouts = await prisma.workoutLog.findMany({
+      include: {
+        sets: {
+          include: { exercise: true },
+          orderBy: { id: "asc" },
+        },
+      },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     });
     return NextResponse.json({ workouts });
@@ -29,6 +39,8 @@ export async function POST(req: NextRequest) {
       avgHeartRate,
       totalVolumeKg,
       muscleGroups,
+      elevationGainM,
+      extractedExercises,
       rawSummary,
     } = body;
 
@@ -54,11 +66,38 @@ export async function POST(req: NextRequest) {
         avgHeartRate: avgHeartRate ? Math.round(Number(avgHeartRate)) : null,
         totalVolumeKg: totalVolumeKg ? Math.round(Number(totalVolumeKg)) : null,
         muscleGroups: muscleGroups ? String(muscleGroups).trim() : null,
-        rawSummary: rawSummary || "Manually saved parsed workout",
+        elevationGainM: elevationGainM ? Math.round(Number(elevationGainM)) : null,
+        rawSummary: rawSummary || "Saved workout",
       },
     });
 
-    return NextResponse.json({ workoutLog }, { status: 201 });
+    if (Array.isArray(extractedExercises) && extractedExercises.length > 0) {
+      for (const item of extractedExercises) {
+        if (!item?.name) continue;
+        const matched = await findBestCatalogExercise(String(item.name));
+        if (!matched) continue;
+        await prisma.workoutExerciseSet.create({
+          data: {
+            workoutLogId: workoutLog.id,
+            exerciseId: matched.id,
+            sets: Math.max(1, Math.round(Number(item.sets) || 1)),
+            reps: item.reps ? Math.max(1, Math.round(Number(item.reps))) : null,
+            weightKg:
+              item.weightKg !== undefined && item.weightKg !== null
+                ? Number(item.weightKg)
+                : null,
+          },
+        });
+      }
+      await syncWorkoutVolumeAndMuscles(workoutLog.id);
+    }
+
+    const fullWorkout = await prisma.workoutLog.findUnique({
+      where: { id: workoutLog.id },
+      include: { sets: { include: { exercise: true } } },
+    });
+
+    return NextResponse.json({ workoutLog: fullWorkout }, { status: 201 });
   } catch (err: unknown) {
     const error = err as Error;
     console.error("Error saving workout:", error);
