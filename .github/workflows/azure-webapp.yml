@@ -8,7 +8,7 @@ on:
 
 env:
   NODE_VERSION: "22.x"
-  AZURE_WEBAPP_NAME: "macrolog-app"
+  AZURE_WEBAPP_NAME: "macrolog"
 
 jobs:
   build:
