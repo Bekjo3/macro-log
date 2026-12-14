@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { isValidIsoDate } from "@/app/lib/api-utils";
 
 const coachSchema = {
   type: Type.OBJECT,
@@ -43,7 +44,14 @@ const coachSchema = {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const today = searchParams.get("date") || new Date().toISOString().slice(0, 10);
+    const dateParam = searchParams.get("date");
+    if (dateParam && !isValidIsoDate(dateParam)) {
+      return NextResponse.json(
+        { error: "date must be a valid YYYY-MM-DD value." },
+        { status: 400 }
+      );
+    }
+    const today = dateParam || new Date().toISOString().slice(0, 10);
 
     const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),

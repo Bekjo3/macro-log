@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE_NAME,
   isAuthEnabled,
   verifySessionToken,
+  verifyWebhookSecret,
 } from "@/app/lib/auth";
 
 const PUBLIC_PATHS = new Set([
@@ -20,17 +21,18 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const { pathname, search } = request.nextUrl;
+  const rawPath = request.nextUrl.pathname;
+  const pathname = rawPath.replace(/\/+$/, "") || "/";
+  const { search } = request.nextUrl;
 
   if (PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 
-  // Allow Apple Health Shortcut / Health Auto Export webhook requests when webhook secret is configured
+  // Allow Apple Health Shortcut / Health Auto Export webhook requests only when secret matches
   if (
     pathname === "/api/workouts/import-health" &&
-    process.env.HEALTH_WEBHOOK_SECRET &&
-    request.headers.get("x-webhook-secret")
+    verifyWebhookSecret(request.headers.get("x-webhook-secret"))
   ) {
     return NextResponse.next();
   }
@@ -40,7 +42,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (pathname.startsWith("/api/")) {
+  if (pathname.startsWith("/api/") || pathname === "/api") {
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 }

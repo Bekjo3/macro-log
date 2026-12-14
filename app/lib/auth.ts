@@ -18,8 +18,18 @@ function getSigningSecret(): string {
 export function verifyPassword(candidate: string): boolean {
   const expected = getAccessPassword();
   if (!expected) return true;
-  const a = Buffer.from(candidate);
-  const b = Buffer.from(expected);
+  return timingSafeEqualStrings(candidate, expected);
+}
+
+export function verifyWebhookSecret(candidate: string | null): boolean {
+  const expected = process.env.HEALTH_WEBHOOK_SECRET?.trim() || "";
+  if (!expected || !candidate) return false;
+  return timingSafeEqualStrings(candidate, expected);
+}
+
+function timingSafeEqualStrings(aStr: string, bStr: string): boolean {
+  const a = Buffer.from(aStr);
+  const b = Buffer.from(bStr);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
