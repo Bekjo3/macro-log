@@ -7,27 +7,30 @@ import {
 } from "@/app/lib/auth";
 import { readJsonObject } from "@/app/lib/api-utils";
 
-const WINDOW_MS = 5 * 60 * 1000;
-const MAX_FAILED_ATTEMPTS = 8;
-const failedAttempts = new Map<string, number[]>();
+const IP_WINDOW_MS = 5 * 60 * 1000;
+const MAX_IP_FAILURES = 8;
+
+const GLOBAL_WINDOW_MS = 10 * 60 * 1000;
+const MAX_GLOBAL_FAILURES = 15;
+
+const failedByIp = new Map<string, number[]>();
+let globalFailedTimestamps: number[] = [];
 
 function getClientKey(req: NextRequest): string {
+  const azureIp = req.headers.get("x-azure-clientip")?.trim();
+  if (azureIp) return azureIp;
+
   const xff = req.headers.get("x-forwarded-for");
   if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
+    // Use rightmost entry appended by upstream proxy rather than client-spoofable leftmost IP
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
   }
   return req.headers.get("x-real-ip")?.trim() || "local";
 }
 
-function getRecentFailures(key: string, now: number): number[] {
-  const recent = (failedAttempts.get(key) || []).filter((ts) => now - ts < WINDOW_MS);
-  if (recent.length === 0) {
-    failedAttempts.delete(key);
-  } else {
-    failedAttempts.set(key, recent);
-  }
-  return recent;
+function pruneWindow(timestamps: number[], windowMs: number, now: number): number[] {
+  return timestamps.filter((ts) => now - ts < windowMs);
 }
 
 export async function POST(req: NextRequest) {
@@ -37,11 +40,33 @@ export async function POST(req: NextRequest) {
 
   const now = Date.now();
   const clientKey = getClientKey(req);
-  const recentFailures = getRecentFailures(clientKey, now);
 
-  if (recentFailures.length >= MAX_FAILED_ATTEMPTS) {
-    const oldest = recentFailures[0];
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + WINDOW_MS - now) / 1000));
+  globalFailedTimestamps = pruneWindow(globalFailedTimestamps, GLOBAL_WINDOW_MS, now);
+  if (globalFailedTimestamps.length >= MAX_GLOBAL_FAILURES) {
+    const oldest = globalFailedTimestamps[0];
+    const retryAfterSec = Math.max(
+      1,
+      Math.ceil((oldest + GLOBAL_WINDOW_MS - now) / 1000)
+    );
+    return NextResponse.json(
+      { error: "Login temporarily locked due to repeated failed attempts." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSec) },
+      }
+    );
+  }
+
+  const ipRecent = pruneWindow(failedByIp.get(clientKey) || [], IP_WINDOW_MS, now);
+  if (ipRecent.length === 0) {
+    failedByIp.delete(clientKey);
+  } else {
+    failedByIp.set(clientKey, ipRecent);
+  }
+
+  if (ipRecent.length >= MAX_IP_FAILURES) {
+    const oldest = ipRecent[0];
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + IP_WINDOW_MS - now) / 1000));
     return NextResponse.json(
       { error: "Too many failed login attempts. Try again later." },
       {
@@ -56,15 +81,18 @@ export async function POST(req: NextRequest) {
 
   const password = String(parsed.data.password || "");
   if (!verifyPassword(password)) {
-    recentFailures.push(now);
-    failedAttempts.set(clientKey, recentFailures);
+    ipRecent.push(now);
+    failedByIp.set(clientKey, ipRecent);
+    globalFailedTimestamps.push(now);
     return NextResponse.json(
       { error: "Incorrect access passcode." },
       { status: 401 }
     );
   }
 
-  failedAttempts.delete(clientKey);
+  failedByIp.delete(clientKey);
+  globalFailedTimestamps = [];
+
   const isHttps =
     req.nextUrl.protocol === "https:" ||
     req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
