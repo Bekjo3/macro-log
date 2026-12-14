@@ -16,10 +16,15 @@
 
 ## Constraints
 
-### Constraint 1 — Workouts: Screenshot-Only Entry
-- Workout data is **100% screenshot-driven** from fitness app summary screens.
-- **Never build manual workout entry forms.** The only intake path is Gemini Vision parsing a screenshot.
-- Route: `POST /api/workouts/parse-screenshot`
+### Constraint 1 — Workouts: Screenshot + Apple Health Intake (No Blank Manual Forms)
+- Workout sessions enter via **fitness app screenshots** or **Apple Health telemetry import** (`export.xml` / Shortcuts or Health Auto Export JSON webhook).
+- **Never build standalone manual workout creation forms.**
+- Routes:
+  - `POST /api/workouts/parse-screenshot`
+  - `POST /api/workouts/import-health`
+- **Post-Import Enrichment**:
+  - Gym/machine strength sessions can attach specific exercises, sets, reps, and weights (`POST /api/workouts/[id]/sets`) via the Exercise Catalog or plain text when Apple Watch / summary screenshots do not show individual lifts.
+  - Swim sessions support stroke correction overrides (`PATCH /api/workouts/[id]/laps`) to fix Apple Watch stroke misdetections.
 
 ### Constraint 2 — Foods: Log Once, Reuse Forever
 - When a food is first described in natural language, Gemini parses it once and saves it to `FoodItem`.
@@ -42,6 +47,11 @@
   - `GET /api/exercises`
   - `GET /api/recovery`
   - `POST /api/recovery/grade`
+
+### Feature: Multi-Goal, Swimming & Running Progression Coaches
+- **Multiple Active Goals**: Supports concurrent `TrainingGoal` records (`general`, `swimming`, `running`) via `/api/goals`.
+- **Hybrid History Strategy**: Stores all sessions, swim laps (`WorkoutLap`), and run splits (`WorkoutSplit`) permanently in the database. Computes multi-month trends deterministically in code/SQL, and sends Gemini only the compact trend summary plus the last 3–5 detailed sessions.
+- **Dual Grading**: Swim and run sessions are evaluated both inside their sport coach (`POST /api/sports/grade`) and inside daily calorie/recovery recalibration.
 
 ## Development Workflow
 1. Work slice by slice as defined in `docs/02-mvp-slices.md`.

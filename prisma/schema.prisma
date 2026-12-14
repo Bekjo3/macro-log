@@ -43,7 +43,7 @@ model DailyFoodLog {
 }
 
 model WorkoutLog {
-  id              Int     @id @default(autoincrement())
+  id              Int                  @id @default(autoincrement())
   date            String
   workoutType     String
   activeCalories  Int
@@ -52,5 +52,67 @@ model WorkoutLog {
   avgHeartRate    Int?
   totalVolumeKg   Int?
   muscleGroups    String?
+  source          String               @default("screenshot")
+  elevationGainM  Int?
+  correctionNote  String?
   rawSummary      String
+  createdAt       DateTime             @default(now())
+  sets            WorkoutExerciseSet[]
+  laps            WorkoutLap[]
+  splits          WorkoutSplit[]
+}
+
+model Exercise {
+  id               Int                  @id @default(autoincrement())
+  name             String               @unique
+  targetMuscle     String
+  secondaryMuscles String?
+  category         String
+  equipment        String?
+  workoutSets      WorkoutExerciseSet[]
+}
+
+model WorkoutExerciseSet {
+  id           Int        @id @default(autoincrement())
+  workoutLogId Int
+  workoutLog   WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  exerciseId   Int
+  exercise     Exercise   @relation(fields: [exerciseId], references: [id])
+  sets         Int        @default(1)
+  reps         Int?
+  weightKg     Float?
+}
+
+model TrainingGoal {
+  id           Int      @id @default(autoincrement())
+  category     String
+  title        String
+  targetMetric String?
+  currentFocus String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model WorkoutLap {
+  id            Int        @id @default(autoincrement())
+  workoutLogId  Int
+  workoutLog    WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  lapNumber     Int
+  strokeType    String
+  durationSec   Float
+  distanceM     Float
+  strokeCount   Int?
+  restSec       Float?
+  userCorrected Boolean    @default(false)
+}
+
+model WorkoutSplit {
+  id             Int        @id @default(autoincrement())
+  workoutLogId   Int
+  workoutLog     WorkoutLog @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  splitNumber    Int
+  distanceM      Float
+  durationSec    Float
+  avgHeartRate   Int?
+  elevationGainM Float?
 }
