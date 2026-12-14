@@ -54,7 +54,6 @@ export default function Navbar() {
     { href: "/", label: "Dashboard" },
     { href: "/training", label: "Training" },
     { href: "/workouts", label: "Workouts" },
-    { href: "/calendar", label: "Calendar" },
     { href: "/recovery", label: "Recovery" },
     { href: "/foods", label: "Foods" },
   ];

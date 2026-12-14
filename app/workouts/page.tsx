@@ -8,6 +8,7 @@ import HealthImportPanel from "@/app/components/HealthImportPanel";
 import SwimLapsEditor, {
   WorkoutLapItem,
 } from "@/app/components/SwimLapsEditor";
+import ExerciseCatalogPanel from "@/app/components/ExerciseCatalogPanel";
 
 interface ParsedWorkout {
   date: string;
@@ -935,6 +936,9 @@ export default function WorkoutsPage() {
           </>
         )}
       </div>
+
+      {/* Exercise Catalog */}
+      <ExerciseCatalogPanel />
     </div>
   );
 }
