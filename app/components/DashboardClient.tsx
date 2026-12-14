@@ -54,12 +54,40 @@ interface RecentWorkout {
   muscleGroups?: string | null;
 }
 
+interface TodayFoodLogItem {
+  id: number;
+  date: string;
+  quantity: number;
+  mealSlot: string;
+  foodItem: {
+    id: number;
+    name: string;
+    servingUnit: string;
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    isFasting: boolean;
+  };
+}
+
+interface MealSuggestion {
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fromSavedLibrary: boolean;
+  reason: string;
+}
+
 interface DashboardProps {
   initialProfile: ProfileData | null;
   workoutCount: number;
   foodCount: number;
   totalCaloriesBurned: number;
   recentWorkouts: RecentWorkout[];
+  initialFoodLogs: TodayFoodLogItem[];
 }
 
 export default function DashboardClient({
@@ -68,31 +96,60 @@ export default function DashboardClient({
   foodCount,
   totalCaloriesBurned,
   recentWorkouts,
+  initialFoodLogs,
 }: DashboardProps) {
-  const [profile, setProfile] = useState<ProfileData | null>(initialProfile);
-  const [trainingDirective, setTrainingDirective] = useState(
-    initialProfile?.trainingDirective || ""
-  );
-  const [currentWeight, setCurrentWeight] = useState(
-    initialProfile?.weightKg && initialProfile.weightKg > 0
-      ? initialProfile.weightKg
-      : 0
-  );
-  const [heightCm, setHeightCm] = useState(
-    initialProfile?.heightCm && initialProfile.heightCm > 0
-      ? initialProfile.heightCm
-      : 0
-  );
-  const [targetWeight, setTargetWeight] = useState(
-    initialProfile?.targetWeightKg || 0
-  );
-  const [isSavingDirective, setIsSavingDirective] = useState(false);
+  const [profile] = useState<ProfileData | null>(initialProfile);
   const [coachData, setCoachData] = useState<CoachEvaluation | null>(null);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [foodLogs, setFoodLogs] = useState<TodayFoodLogItem[]>(initialFoodLogs);
+  const [recommendations, setRecommendations] = useState<MealSuggestion[]>([]);
+  const [isLoadingRecs, setIsLoadingRecs] = useState(false);
 
   useEffect(() => {
     fetchCoachData();
   }, []);
+
+  async function handleGetRecommendations() {
+    setIsLoadingRecs(true);
+    try {
+      const res = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRecommendations(data.suggestions || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch meal recommendations:", err);
+    } finally {
+      setIsLoadingRecs(false);
+    }
+  }
+
+  async function handleDeleteFoodLog(logId: number) {
+    try {
+      const res = await fetch(`/api/foods?logId=${logId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setFoodLogs((prev) => prev.filter((item) => item.id !== logId));
+        fetchCoachData();
+      }
+    } catch (err) {
+      console.error("Failed to remove food log:", err);
+    }
+  }
+
+  const macroTotals = foodLogs.reduce(
+    (acc, entry) => ({
+      calories: acc.calories + entry.foodItem.calories * entry.quantity,
+      protein: acc.protein + entry.foodItem.proteinG * entry.quantity,
+      carbs: acc.carbs + entry.foodItem.carbsG * entry.quantity,
+      fat: acc.fat + entry.foodItem.fatG * entry.quantity,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0 }
+  );
 
   async function fetchCoachData() {
     try {
@@ -103,44 +160,6 @@ export default function DashboardClient({
       }
     } catch (err) {
       console.error("Failed to load coach evaluation:", err);
-    }
-  }
-
-  async function handleSaveDirective() {
-    setIsSavingDirective(true);
-    setSaveMessage(null);
-
-    const calibratedCalories =
-      currentWeight > 0
-        ? Math.round(currentWeight * 33) + (targetWeight > currentWeight ? 300 : 0)
-        : null;
-    const calibratedProtein =
-      currentWeight > 0 ? Math.round(currentWeight * 2.0) : null;
-
-    try {
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          trainingDirective,
-          weightKg: currentWeight > 0 ? currentWeight : 0,
-          heightCm: heightCm > 0 ? heightCm : 0,
-          targetWeightKg: targetWeight > 0 ? targetWeight : null,
-          dailyCalorieTarget: calibratedCalories,
-          dailyProteinTarget: calibratedProtein,
-        }),
-      });
-
-      if (res.ok) {
-        const updated = await res.json();
-        setProfile(updated.profile);
-        setSaveMessage("Training directive saved and daily targets recalibrated.");
-        await fetchCoachData();
-      }
-    } catch (err) {
-      console.error("Failed to save directive:", err);
-    } finally {
-      setIsSavingDirective(false);
     }
   }
 
@@ -169,88 +188,6 @@ export default function DashboardClient({
           >
             Upload workout screenshots
           </Link>
-        </div>
-      </div>
-
-      {/* Feature 1: Training Directive & Target Physique Configuration Window */}
-      <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 bg-white dark:bg-zinc-900 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Training directive &amp; target physique
-            </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              Define your athletic objectives in plain language. The system adapts your daily calories and protein to prevent cardio sessions from burning muscle.
-            </p>
-          </div>
-          {saveMessage && (
-            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              {saveMessage}
-            </span>
-          )}
-        </div>
-
-        {/* Natural Language Prompt Window */}
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-            What are you training for?
-          </label>
-          <textarea
-            value={trainingDirective}
-            onChange={(e) => setTrainingDirective(e.target.value)}
-            rows={3}
-            className="w-full p-3 text-xs sm:text-sm border border-zinc-200 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-zinc-400 resize-none font-sans"
-            placeholder="e.g. Build lean muscle and strength while maintaining endurance..."
-          />
-        </div>
-
-        {/* Biometrics & Target Inputs */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
-          <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50">
-            <label className="text-[11px] text-zinc-500 block mb-1">Current Weight (kg)</label>
-            <input
-              type="number"
-              value={currentWeight || ""}
-              onChange={(e) => setCurrentWeight(Number(e.target.value) || 0)}
-              placeholder="e.g. 70"
-              className="w-full text-base font-bold bg-transparent text-zinc-950 dark:text-zinc-50 focus:outline-none"
-            />
-            <span className="text-[10px] text-zinc-400 mt-1 block">Used for protein & calorie baselines</span>
-          </div>
-
-          <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50">
-            <label className="text-[11px] text-zinc-500 block mb-1">Height (cm)</label>
-            <input
-              type="number"
-              value={heightCm || ""}
-              onChange={(e) => setHeightCm(Number(e.target.value) || 0)}
-              placeholder="e.g. 175"
-              className="w-full text-base font-bold bg-transparent text-zinc-950 dark:text-zinc-50 focus:outline-none"
-            />
-            <span className="text-[10px] text-zinc-400 mt-1 block">Used for body stats</span>
-          </div>
-
-          <div className="p-3 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50/70 dark:bg-zinc-950/50">
-            <label className="text-[11px] text-zinc-500 block mb-1">Target Weight (kg)</label>
-            <input
-              type="number"
-              value={targetWeight || ""}
-              onChange={(e) => setTargetWeight(Number(e.target.value) || 0)}
-              placeholder="e.g. 75"
-              className="w-full text-base font-bold bg-transparent text-zinc-950 dark:text-zinc-50 focus:outline-none"
-            />
-            <span className="text-[10px] text-zinc-400 mt-1 block">Surplus added if gaining</span>
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-1">
-          <button
-            onClick={handleSaveDirective}
-            disabled={isSavingDirective}
-            className="w-full sm:w-auto px-4 py-2 bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white text-xs sm:text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
-          >
-            {isSavingDirective ? "Recalibrating targets..." : "Save directive & recalibrate goals"}
-          </button>
         </div>
       </div>
 
@@ -330,6 +267,185 @@ export default function DashboardClient({
             <p className="text-xs text-zinc-600 dark:text-zinc-400 pt-1">
               {coachData.evaluation.actionAdvice}
             </p>
+          )}
+        </div>
+      </div>
+
+      {/* Active Training Plan Summary -> links to dedicated /training page */}
+      <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+              Active training directive
+            </h2>
+            {profile?.weightKg && profile.weightKg > 0 ? (
+              <span className="text-[11px] font-mono text-zinc-500">
+                {profile.weightKg}kg {profile.targetWeightKg ? `→ ${profile.targetWeightKg}kg` : ""}
+              </span>
+            ) : null}
+          </div>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            {profile?.trainingDirective
+              ? profile.trainingDirective
+              : "No training directive configured yet."}
+          </p>
+        </div>
+        <Link
+          href="/training"
+          className="self-start sm:self-auto px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex-shrink-0"
+        >
+          Configure goals &amp; sport coaches &rarr;
+        </Link>
+      </div>
+
+      {/* Today's Nutrition & Meal Recommendations */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+              Today&apos;s macro intake
+            </h2>
+            <Link
+              href="/foods"
+              className="text-xs font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200"
+            >
+              Log meals &rarr;
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Calories</span>
+                <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                  {Math.round(macroTotals.calories)} / {adjustedTargetToday} kcal
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-zinc-900 dark:bg-zinc-100 rounded-full transition-all"
+                  style={{
+                    width: `${
+                      adjustedTargetToday > 0
+                        ? Math.min(100, Math.round((macroTotals.calories / adjustedTargetToday) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Protein</span>
+                <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                  {Math.round(macroTotals.protein)} / {baselineProtein} g
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 rounded-full transition-all"
+                  style={{
+                    width: `${
+                      baselineProtein > 0
+                        ? Math.min(100, Math.round((macroTotals.protein / baselineProtein) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
+              <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950">
+                <span className="text-zinc-500 block">Carbs</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {Math.round(macroTotals.carbs)} g
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950">
+                <span className="text-zinc-500 block">Fat</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {Math.round(macroTotals.fat)} g
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {foodLogs.length > 0 && (
+            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+              <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider block">
+                Logged today
+              </span>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {foodLogs.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between text-xs py-1"
+                  >
+                    <span className="text-zinc-800 dark:text-zinc-200 truncate">
+                      {entry.foodItem.name} ({entry.quantity}x)
+                    </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span className="text-zinc-500">
+                        {Math.round(entry.foodItem.calories * entry.quantity)} kcal
+                      </span>
+                      <button
+                        onClick={() => handleDeleteFoodLog(entry.id)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                What should I eat next?
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Respects Tsom Mode and remaining calories
+              </p>
+            </div>
+            <button
+              onClick={handleGetRecommendations}
+              disabled={isLoadingRecs}
+              className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 text-xs font-medium disabled:opacity-50"
+            >
+              {isLoadingRecs ? "Thinking..." : "Suggest meals"}
+            </button>
+          </div>
+
+          {recommendations.length === 0 ? (
+            <div className="py-8 text-center text-xs text-zinc-500">
+              Tap &ldquo;Suggest meals&rdquo; to get options tailored to your remaining calories and protein.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {recommendations.map((rec, idx) => (
+                <div
+                  key={`${rec.name}-${idx}`}
+                  className="p-3 rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
+                      {rec.name}
+                    </span>
+                    <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                      {rec.calories} kcal &bull; {rec.proteinG}g P
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">{rec.reason}</p>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>

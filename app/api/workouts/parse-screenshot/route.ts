@@ -45,6 +45,26 @@ const workoutSchema = {
       description:
         "Primary muscle groups targeted if visible or deducible from exercises (e.g., 'Back, Biceps' or 'Chest, Triceps' or 'Quads, Hamstrings'), or empty string.",
     },
+    elevationGainM: {
+      type: Type.INTEGER,
+      description:
+        "Elevation gain in meters (or converted from feet/incline if displayed on a treadmill or run summary), or null.",
+    },
+    extractedExercises: {
+      type: Type.ARRAY,
+      description:
+        "Individual resistance exercises visible on lifting tracker screenshots (e.g., Hevy or Strong), or empty array if not shown.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: { type: Type.STRING },
+          sets: { type: Type.INTEGER },
+          reps: { type: Type.INTEGER },
+          weightKg: { type: Type.NUMBER },
+        },
+        required: ["name", "sets"],
+      },
+    },
     summary: {
       type: Type.STRING,
       description:
@@ -177,12 +197,19 @@ Ensure numerical values are integers. Ensure duration is total whole minutes.`;
       muscleGroups: parsedData.muscleGroups
         ? String(parsedData.muscleGroups).trim()
         : null,
+      elevationGainM: parsedData.elevationGainM
+        ? Math.round(Number(parsedData.elevationGainM))
+        : null,
+      extractedExercises: Array.isArray(parsedData.extractedExercises)
+        ? parsedData.extractedExercises
+        : [],
       rawSummary: parsedData.summary || responseText,
     };
 
     if (shouldSave) {
+      const { extractedExercises: _ignored, ...workoutData } = parsedWorkout;
       const workoutLog = await prisma.workoutLog.create({
-        data: parsedWorkout,
+        data: workoutData,
       });
       return NextResponse.json({ workoutLog });
     }
