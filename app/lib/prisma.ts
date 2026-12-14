@@ -1,13 +1,18 @@
 import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "@/app/generated/prisma/client";
-import path from "path";
+import { resolveSqliteDbUrl } from "@/app/lib/db-path";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type GlobalWithPrisma = typeof globalThis & { prisma?: any };
 
 function createPrismaClient() {
-  const dbUrl = `file:${path.resolve(process.cwd(), "dev.db")}`;
-  const adapter = new PrismaLibSql({ url: dbUrl });
+  const dbUrl = resolveSqliteDbUrl();
+  const adapter = new PrismaLibSql({
+    url: dbUrl,
+    ...(process.env.DATABASE_AUTH_TOKEN && {
+      authToken: process.env.DATABASE_AUTH_TOKEN,
+    }),
+  });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new PrismaClient({ adapter } as any);
 }

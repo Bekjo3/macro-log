@@ -1,0 +1,59 @@
+name: Deploy MacroLog to Azure App Service
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: "22.x"
+  AZURE_WEBAPP_NAME: "macrolog-app" # Match the Web App name you create in Azure Portal
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --config prisma7.config.ts
+
+      - name: Build Next.js production app
+        run: npm run build
+
+      - name: Package deployment artifact
+        run: |
+          mkdir -p deploy_pkg
+          cp -r .next public prisma scripts app package.json package-lock.json next.config.ts prisma7.config.ts proxy.ts tsconfig.json node_modules deploy_pkg/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macrolog-azure-app
+          path: deploy_pkg
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: macrolog-azure-app
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: .
