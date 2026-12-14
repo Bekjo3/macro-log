@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/app/lib/prisma";
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const tsomOnly = searchParams.get("tsomOnly") === "true";
+    const search = (searchParams.get("search") || "").trim();
+    const date = searchParams.get("date") || new Date().toISOString().slice(0, 10);
+
+    const [profile, foods, logs] = await Promise.all([
+      prisma.userProfile.findFirst({ where: { id: 1 } }),
+      prisma.foodItem.findMany({
+        where: {
+          ...(tsomOnly ? { isFasting: true } : {}),
+          ...(search ? { name: { contains: search } } : {}),
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.dailyFoodLog.findMany({
+        where: { date },
+        include: { foodItem: true },
+        orderBy: { id: "desc" },
+      }),
+    ]);
+
+    return NextResponse.json({
+      foods,
+      logs,
+      tsomMode: Boolean(profile?.tsomMode),
+      date,
+    });
+  } catch (err: unknown) {
+    const error = err as Error & { digest?: string };
+    if (error.digest === "NEXT_PRERENDER_INTERRUPTED") throw err;
+    console.error("Error fetching foods:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to fetch foods." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const logIdParam = searchParams.get("logId");
+    const idParam = searchParams.get("id");
+
+    if (logIdParam) {
+      const logId = parseInt(logIdParam, 10);
+      if (isNaN(logId)) {
+        return NextResponse.json({ error: "Invalid logId." }, { status: 400 });
+      }
+      await prisma.dailyFoodLog.delete({ where: { id: logId } });
+      return NextResponse.json({ success: true, deletedLogId: logId });
+    }
+
+    if (idParam) {
+      const id = parseInt(idParam, 10);
+      if (isNaN(id)) {
+        return NextResponse.json({ error: "Invalid id." }, { status: 400 });
+      }
+      await prisma.dailyFoodLog.deleteMany({ where: { foodItemId: id } });
+      await prisma.foodItem.delete({ where: { id } });
+      return NextResponse.json({ success: true, deletedId: id });
+    }
+
+    return NextResponse.json(
+      { error: "Provide 'logId' or 'id' query parameter." },
+      { status: 400 }
+    );
+  } catch (err: unknown) {
+    const error = err as Error & { digest?: string };
+    if (error.digest === "NEXT_PRERENDER_INTERRUPTED") throw err;
+    console.error("Error deleting food entry:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to delete food entry." },
+      { status: 500 }
+    );
+  }
+}

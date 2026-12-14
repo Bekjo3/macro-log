@@ -54,12 +54,40 @@ interface RecentWorkout {
   muscleGroups?: string | null;
 }
 
+interface TodayFoodLogItem {
+  id: number;
+  date: string;
+  quantity: number;
+  mealSlot: string;
+  foodItem: {
+    id: number;
+    name: string;
+    servingUnit: string;
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    isFasting: boolean;
+  };
+}
+
+interface MealSuggestion {
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fromSavedLibrary: boolean;
+  reason: string;
+}
+
 interface DashboardProps {
   initialProfile: ProfileData | null;
   workoutCount: number;
   foodCount: number;
   totalCaloriesBurned: number;
   recentWorkouts: RecentWorkout[];
+  initialFoodLogs: TodayFoodLogItem[];
 }
 
 export default function DashboardClient({
@@ -68,6 +96,7 @@ export default function DashboardClient({
   foodCount,
   totalCaloriesBurned,
   recentWorkouts,
+  initialFoodLogs,
 }: DashboardProps) {
   const [profile, setProfile] = useState<ProfileData | null>(initialProfile);
   const [trainingDirective, setTrainingDirective] = useState(
@@ -89,10 +118,56 @@ export default function DashboardClient({
   const [isSavingDirective, setIsSavingDirective] = useState(false);
   const [coachData, setCoachData] = useState<CoachEvaluation | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [foodLogs, setFoodLogs] = useState<TodayFoodLogItem[]>(initialFoodLogs);
+  const [recommendations, setRecommendations] = useState<MealSuggestion[]>([]);
+  const [isLoadingRecs, setIsLoadingRecs] = useState(false);
 
   useEffect(() => {
     fetchCoachData();
   }, []);
+
+  async function handleGetRecommendations() {
+    setIsLoadingRecs(true);
+    try {
+      const res = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRecommendations(data.suggestions || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch meal recommendations:", err);
+    } finally {
+      setIsLoadingRecs(false);
+    }
+  }
+
+  async function handleDeleteFoodLog(logId: number) {
+    try {
+      const res = await fetch(`/api/foods?logId=${logId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setFoodLogs((prev) => prev.filter((item) => item.id !== logId));
+        fetchCoachData();
+      }
+    } catch (err) {
+      console.error("Failed to remove food log:", err);
+    }
+  }
+
+  const macroTotals = foodLogs.reduce(
+    (acc, entry) => ({
+      calories: acc.calories + entry.foodItem.calories * entry.quantity,
+      protein: acc.protein + entry.foodItem.proteinG * entry.quantity,
+      carbs: acc.carbs + entry.foodItem.carbsG * entry.quantity,
+      fat: acc.fat + entry.foodItem.fatG * entry.quantity,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0 }
+  );
 
   async function fetchCoachData() {
     try {
@@ -330,6 +405,158 @@ export default function DashboardClient({
             <p className="text-xs text-zinc-600 dark:text-zinc-400 pt-1">
               {coachData.evaluation.actionAdvice}
             </p>
+          )}
+        </div>
+      </div>
+
+      {/* Today's Nutrition & Meal Recommendations */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+              Today&apos;s macro intake
+            </h2>
+            <Link
+              href="/foods"
+              className="text-xs font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200"
+            >
+              Log meals &rarr;
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Calories</span>
+                <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                  {Math.round(macroTotals.calories)} / {adjustedTargetToday} kcal
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-zinc-900 dark:bg-zinc-100 rounded-full transition-all"
+                  style={{
+                    width: `${
+                      adjustedTargetToday > 0
+                        ? Math.min(100, Math.round((macroTotals.calories / adjustedTargetToday) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Protein</span>
+                <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                  {Math.round(macroTotals.protein)} / {baselineProtein} g
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-600 rounded-full transition-all"
+                  style={{
+                    width: `${
+                      baselineProtein > 0
+                        ? Math.min(100, Math.round((macroTotals.protein / baselineProtein) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
+              <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950">
+                <span className="text-zinc-500 block">Carbs</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {Math.round(macroTotals.carbs)} g
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950">
+                <span className="text-zinc-500 block">Fat</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {Math.round(macroTotals.fat)} g
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {foodLogs.length > 0 && (
+            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+              <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider block">
+                Logged today
+              </span>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {foodLogs.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between text-xs py-1"
+                  >
+                    <span className="text-zinc-800 dark:text-zinc-200 truncate">
+                      {entry.foodItem.name} ({entry.quantity}x)
+                    </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span className="text-zinc-500">
+                        {Math.round(entry.foodItem.calories * entry.quantity)} kcal
+                      </span>
+                      <button
+                        onClick={() => handleDeleteFoodLog(entry.id)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                What should I eat next?
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Respects Tsom Mode and remaining calories
+              </p>
+            </div>
+            <button
+              onClick={handleGetRecommendations}
+              disabled={isLoadingRecs}
+              className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 text-xs font-medium disabled:opacity-50"
+            >
+              {isLoadingRecs ? "Thinking..." : "Suggest meals"}
+            </button>
+          </div>
+
+          {recommendations.length === 0 ? (
+            <div className="py-8 text-center text-xs text-zinc-500">
+              Tap &ldquo;Suggest meals&rdquo; to get options tailored to your remaining calories and protein.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {recommendations.map((rec, idx) => (
+                <div
+                  key={`${rec.name}-${idx}`}
+                  className="p-3 rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
+                      {rec.name}
+                    </span>
+                    <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                      {rec.calories} kcal &bull; {rec.proteinG}g P
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">{rec.reason}</p>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
