@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MacroLog — AI-Powered Macro & Workout Tracker",
-  description: "Screenshot-driven workout tracking and intelligent nutrition logging.",
+  title: "MacroLog — Workout, Recovery & Macro Tracker",
+  description: "Track workouts, muscle recovery, swim/run progression, and daily macros.",
 };
 
 export const viewport: Viewport = {
