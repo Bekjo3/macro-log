@@ -176,10 +176,10 @@ export default function DashboardClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Training and nutrition log
+              Dashboard
             </h1>
             <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 max-w-2xl">
-              Tracking driven 100% by fitness screenshots. Daily calorie and protein targets adjust automatically with workout burn to balance endurance and muscle growth.
+              Daily calorie targets, active workout burn, and macro progress.
             </p>
           </div>
           <Link
@@ -196,11 +196,8 @@ export default function DashboardClient({
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 border-b border-zinc-100 dark:border-zinc-800 pb-3">
           <div>
             <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Today&apos;s goal alignment &amp; coach rating
+              Today&apos;s check-in
             </h2>
-            <p className="text-xs text-zinc-500">
-              Evaluates whether today&apos;s activity and food intake supported your training goals
-            </p>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-zinc-500">Daily score:</span>
@@ -245,10 +242,10 @@ export default function DashboardClient({
           </div>
         </div>
 
-        {/* Dynamic Caloric Recalibration formula */}
+        {/* Today's Calorie Target */}
         <div className="p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/40 space-y-2">
           <span className="text-[11px] text-zinc-500 uppercase tracking-wider block font-medium">
-            Dynamic intake calibration for today
+            Today&apos;s target
           </span>
           <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm font-medium">
             <span className="text-zinc-700 dark:text-zinc-300">
@@ -276,7 +273,7 @@ export default function DashboardClient({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Active training directive
+              Training goal
             </h2>
             {profile?.weightKg && profile.weightKg > 0 ? (
               <span className="text-[11px] font-mono text-zinc-500">
@@ -287,14 +284,14 @@ export default function DashboardClient({
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
             {profile?.trainingDirective
               ? profile.trainingDirective
-              : "No training directive configured yet."}
+              : "No training goal set yet."}
           </p>
         </div>
         <Link
           href="/training"
           className="self-start sm:self-auto px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex-shrink-0"
         >
-          Configure goals &amp; sport coaches &rarr;
+          Edit goals &rarr;
         </Link>
       </div>
 
@@ -411,7 +408,7 @@ export default function DashboardClient({
                 What should I eat next?
               </h2>
               <p className="text-xs text-zinc-500">
-                Respects Tsom Mode and remaining calories
+                Based on your remaining macros
               </p>
             </div>
             <button
@@ -457,7 +454,6 @@ export default function DashboardClient({
           <p className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
             {workoutCount}
           </p>
-          <span className="text-xs text-zinc-500">100% screenshot-driven</span>
         </div>
 
         <div className="p-4 sm:p-5 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-900 space-y-1">
@@ -466,15 +462,13 @@ export default function DashboardClient({
             {totalCaloriesBurned.toLocaleString()}{" "}
             <span className="text-xs font-normal text-zinc-500">kcal</span>
           </p>
-          <span className="text-xs text-zinc-500">Offsetting daily targets</span>
         </div>
 
         <div className="p-4 sm:p-5 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-900 space-y-1">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">Saved food library</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">Saved foods</span>
           <p className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
             {foodCount}
           </p>
-          <span className="text-xs text-zinc-500">Parsed once, reused forever</span>
         </div>
       </div>
 

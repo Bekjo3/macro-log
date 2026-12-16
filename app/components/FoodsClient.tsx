@@ -139,7 +139,7 @@ export default function FoodsClient({
       }
       setPreview(data.parsed);
       if (data.cached) {
-        setStatusMessage("Matched saved library food (0 AI calls).");
+        setStatusMessage("Matched saved food.");
       }
     } catch (err: unknown) {
       setError((err as Error).message);
@@ -202,7 +202,7 @@ export default function FoodsClient({
         throw new Error(data.error || "Failed to log saved food.");
       }
       setStatusMessage(
-        `Logged ${qty}x ${food.name} (${mealSlot} on ${selectedDate}) with 0 AI calls.`
+        `Logged ${qty}x ${food.name} (${mealSlot}, ${selectedDate}).`
       );
       await refreshFoods(tsomMode, selectedDate);
     } catch (err: unknown) {
@@ -262,10 +262,10 @@ export default function FoodsClient({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5">
         <div className="space-y-1.5">
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-            Food library &amp; meal log
+            Foods
           </h1>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
-            Log once, reuse forever. Describe new meals in plain text once to save macros, then tap saved items to re-log with zero extra AI calls.
+            Describe a new meal once to save its macros, or tap a saved item to log it again.
           </p>
         </div>
 
@@ -389,10 +389,10 @@ export default function FoodsClient({
           {!preview ? (
             <div className="text-center text-xs text-zinc-500 space-y-1">
               <p className="font-medium text-zinc-700 dark:text-zinc-300">
-                No meal parsed yet
+                No meal preview yet
               </p>
               <p>
-                Enter a plain-text food description to preview calories, protein, carbs, fat, and Tsom status before saving.
+                Enter what you ate on the left to preview calories and macros before saving.
               </p>
             </div>
           ) : (
@@ -400,7 +400,7 @@ export default function FoodsClient({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-zinc-500 block">
-                    Normalized item
+                    Preview
                   </span>
                   <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
                     {preview.name}
@@ -411,7 +411,7 @@ export default function FoodsClient({
                 </div>
                 {preview.isFasting && (
                   <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-medium">
-                    Tsom-safe
+                    Tsom
                   </span>
                 )}
               </div>
@@ -460,10 +460,10 @@ export default function FoodsClient({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Saved food library ({visibleFoods.length})
+              Saved foods ({visibleFoods.length})
             </h2>
             <p className="text-xs text-zinc-500">
-              Tap &ldquo;+ Log&rdquo; to add to {selectedDate === todayDate ? "today's" : `${selectedDate}'s`} {mealSlot} with zero AI calls.
+              Tap &ldquo;+ Log&rdquo; to add to {selectedDate === todayDate ? "today's" : `${selectedDate}'s`} {mealSlot}.
             </p>
           </div>
           <input
@@ -479,8 +479,8 @@ export default function FoodsClient({
           <div className="py-10 text-center space-y-1.5">
             <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
               {tsomMode
-                ? "No fasting-compliant foods match your search"
-                : "Your food library is empty"}
+                ? "No fasting foods match your search"
+                : "No saved foods yet"}
             </p>
             <p className="text-xs text-zinc-500 max-w-sm mx-auto">
               Parse a meal above to save it here permanently for one-tap reuse.
