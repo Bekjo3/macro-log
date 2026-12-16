@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 
 const workoutSchema = {
   type: Type.OBJECT,
@@ -164,7 +165,7 @@ Synthesize all the details across all ${files.length} screenshot(s) into one sin
 Ensure numerical values are integers. Ensure duration is total whole minutes.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: [
         ...imageParts,
         {

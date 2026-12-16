@@ -7,7 +7,7 @@
 | Language | TypeScript |
 | Styling | Tailwind CSS |
 | Database | SQLite via Prisma ORM |
-| AI | Google Gemini API (`gemini-2.5-flash`) via `@google/genai` |
+| AI | Google Gemini API (`gemini-3.5-flash-lite`) via `@google/genai` |
 
 ## Security
 - **Never hardcode API keys.** All secrets are read from environment variables.
