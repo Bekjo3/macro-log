@@ -304,7 +304,7 @@ export default function WorkoutsPage() {
           Workouts
         </h1>
         <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
-          Upload workout summary screenshots from your fitness app (Apple Fitness, Garmin, Strava, etc.). Multi-screenshot uploads combine scrolled stats like heart rate and splits.
+          Upload screenshots from Apple Fitness, Garmin, or Strava. Multi-screenshot uploads combine scrolled stats.
         </p>
       </div>
 

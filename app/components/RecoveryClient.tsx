@@ -184,7 +184,7 @@ export default function RecoveryClient() {
             Strength &amp; Muscle Recovery
           </h1>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-            Muscle recovery percentages, sub-head coverage gap tracking, and your monthly training &amp; nutrition calendar.
+            Muscle recovery status and monthly training calendar.
           </p>
         </div>
 
@@ -220,11 +220,8 @@ export default function RecoveryClient() {
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                Session Grade &amp; Tomorrow&apos;s Recommendation
+                Session Grade &amp; Tomorrow&apos;s Focus
               </h2>
-              <p className="text-xs text-zinc-500">
-                Accounts for recovered muscles and missed sub-muscle heads
-              </p>
             </div>
             <span className="text-xl font-bold px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50">
               {gradeResult.sessionGrade}
