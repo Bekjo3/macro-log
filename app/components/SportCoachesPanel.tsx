@@ -162,11 +162,8 @@ export default function SportCoachesPanel() {
       <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
         <div>
           <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-            Active training goals ({goals.length})
+            Goals ({goals.length})
           </h2>
-          <p className="text-xs text-zinc-500">
-            Run multiple concurrent goals across physique, swimming progression, and running.
-          </p>
         </div>
 
         {goals.length > 0 && (
@@ -255,7 +252,7 @@ export default function SportCoachesPanel() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                Swimming Progression Coach
+                Swimming
               </h3>
               <p className="text-xs text-zinc-500">
                 {trends?.swimming.totalSessions ?? 0} sessions &bull;{" "}
@@ -325,7 +322,7 @@ export default function SportCoachesPanel() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-                Running Progression Coach
+                Running
               </h3>
               <p className="text-xs text-zinc-500">
                 {trends?.running.totalSessions ?? 0} sessions &bull;{" "}

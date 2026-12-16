@@ -116,7 +116,7 @@ export default function Navbar() {
               ? "bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300"
               : "bg-zinc-50 border-zinc-200 text-zinc-600 hover:text-zinc-900 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-400"
           }`}
-          title="Toggle Orthodox Fasting (Tsom Mode) food filter"
+          title="Toggle Tsom filter"
         >
           <span
             className={`w-2 h-2 rounded-full ${
@@ -126,12 +126,6 @@ export default function Navbar() {
           <span>Tsom: {tsomMode ? "On" : "Off"}</span>
         </button>
       </div>
-
-      {tsomMode && (
-        <div className="bg-emerald-50 border-t border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-900/60 dark:text-emerald-200 px-4 py-1.5 text-center text-xs">
-          <strong>Tsom Mode Active</strong> &mdash; Food library and meal recommendations are filtered to fasting-compliant foods only.
-        </div>
-      )}
     </header>
   );
 }
