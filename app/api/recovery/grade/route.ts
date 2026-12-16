@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 import { calculateMuscleRecovery, TRACKED_MUSCLES } from "@/app/lib/recovery";
 
 const gradeSchema = {
@@ -165,7 +166,7 @@ INSTRUCTIONS:
 - Keep analysis direct and concise in plain human language.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: [{ text: prompt }],
       config: {
         responseMimeType: "application/json",

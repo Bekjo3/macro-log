@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 import {
   computeRunningTrends,
   computeSwimmingTrends,
@@ -131,7 +132,7 @@ COACHING INSTRUCTIONS:
 - Prescribe concrete drills for the next pool session and 2-3 specific YouTube technique search queries.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: getGeminiModel(),
         contents: [{ text: prompt }],
         config: {
           responseMimeType: "application/json",
@@ -211,7 +212,7 @@ COACHING INSTRUCTIONS:
 - Recommend the next running workout (e.g. easy aerobic recovery run, threshold tempo, or track intervals) and 2-3 YouTube form/pacing search queries.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: [{ text: prompt }],
       config: {
         responseMimeType: "application/json",
