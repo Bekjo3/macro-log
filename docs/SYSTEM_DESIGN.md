@@ -532,4 +532,91 @@ AI session grader that takes completed sets, current recovery states, and traini
 
 - **Workouts**: Exactly 1 LLM Vision call per intake session, even when 3 screenshots (e.g. cardio top screen + resistance exercises bottom screen) are uploaded.
 - **Foods**: Exactly 1 LLM call when a food is novel. All subsequent logs use **zero LLM tokens**.
-- **Coaching & Daily Rating**: Calorie scaling (`baseline + activeBurn`) runs deterministically on the server. Gemini 2.5 Flash only runs when workouts or meals have been logged for the day.
+- **Coaching & Daily Rating**: Calorie scaling (`baseline + activeBurn`) runs deterministically on the server. Gemini only runs when workouts or meals have been logged for the day.
+
+---
+
+## 8. Code-to-Azure Deployment & Request Flow
+
+Every push or merged PR to `main` builds the Next.js app in GitHub Actions, ships a zip package to Azure App Service, runs database migrations against persistent storage, and serves requests over HTTPS behind `macrolog.dev`.
+
+### 8.1 High-Level Code -> CI/CD -> Production Flow
+
+```mermaid
+flowchart LR
+    subgraph Dev ["1. Local & GitHub"]
+        Code["Code changes on feature branch"]
+        PR["Pull Request -> merge to main"]
+        Code --> PR
+    end
+
+    subgraph CI ["2. GitHub Actions (.github/workflows/azure-webapp.yml)"]
+        Install["npm ci + prisma generate"]
+        Build["npm run build (.next output)"]
+        Zip["zip -q -r deploy.zip (.next, app, prisma, scripts, node_modules)"]
+        Deploy["azure/webapps-deploy@v3 (via AZURE_WEBAPP_PUBLISH_PROFILE)"]
+        PR --> Install --> Build --> Zip --> Deploy
+    end
+
+    subgraph Azure ["3. Azure App Service (Linux B1, Node 24 LTS)"]
+        Extract["Unzip to /home/site/wwwroot"]
+        Start["Startup Command: bash scripts/azure-start.sh"]
+        Migrate["prisma migrate deploy + seed.ts --if-empty"]
+        Server["next start on 0.0.0.0:PORT"]
+        Disk[("Persistent /home Storage: /home/data/macrolog.db")]
+        Deploy --> Extract --> Start --> Migrate --> Server
+        Migrate --> Disk
+        Server <--> Disk
+    end
+
+    subgraph Edge ["4. DNS, TLS & Auth Gate"]
+        DNS["Cloudflare DNS (macrolog.dev A -> Azure IP)"]
+        TLS["Azure SNI SSL Cert (CN=macrolog.dev)"]
+        Proxy["proxy.ts (HMAC session cookie or webhook secret)"]
+        OAuth["Google OAuth 2.0 (/api/auth/google -> OWNER_EMAIL check)"]
+        User["User (Mac / iPhone Safari)"]
+        User --> DNS --> TLS --> Proxy
+        Proxy -->|No cookie| OAuth --> Proxy
+        Proxy -->|Valid cookie| Server
+    end
+```
+
+### 8.2 Build & Packaging (`.github/workflows/azure-webapp.yml`)
+1. Triggered automatically on push to `main` (or manual `workflow_dispatch`).
+2. **Build job (`ubuntu-latest`, Node 24.x):**
+   - Runs `npm ci` and `npx prisma generate --config prisma7.config.ts` (generates Prisma Client into `app/generated/prisma`).
+   - Runs `npm run build` to compile Next.js 16 App Router routes and static assets into `.next`.
+   - Bundles `.next`, `public`, `prisma`, `scripts`, `app`, configs, and `node_modules` into a single `deploy.zip` so dotfiles (`.next`, `node_modules/.bin`, `node_modules/.prisma`) are preserved across GitHub artifact transfer.
+3. **Deploy job:** Downloads `deploy.zip` and pushes it to the `macrolog` Azure Web App via `azure/webapps-deploy@v3` using the `AZURE_WEBAPP_PUBLISH_PROFILE` repository secret.
+
+### 8.3 Container Boot & Database Persistence (`scripts/azure-start.sh`)
+- Azure App Service mounts persistent `/home` storage across restarts and redeployments when `WEBSITES_ENABLE_APP_SERVICE_STORAGE=true`.
+- On container startup, Azure executes `bash scripts/azure-start.sh`, which runs Node directly against local `node_modules` entrypoints (no `npx`/symlink dependency):
+  1. Ensures the parent directory for `DATABASE_PATH` (`/home/data/macrolog.db`) exists.
+  2. Applies any pending schema migrations (`node ./node_modules/prisma/build/index.js migrate deploy --config prisma7.config.ts`).
+  3. Seeds the 887-exercise catalog once if the table is empty (`node ./node_modules/tsx/dist/cli.mjs prisma/seed.ts --if-empty`).
+  4. Starts Next.js (`exec node ./node_modules/next/dist/bin/next start -p "${PORT:-8080}" -H 0.0.0.0`).
+- Runtime SQLite reads/writes connect via `@prisma/adapter-libsql` with `PRAGMA journal_mode = WAL`, `busy_timeout = 5000`, and `foreign_keys = ON`.
+
+### 8.4 Custom Domain, TLS & Auth Boundary
+- **DNS (`macrolog.dev` on Cloudflare):** `A @` points to Azure's inbound IP (`DNS only` so Azure handles TLS directly) plus `TXT asuid` for domain ownership verification.
+- **TLS Termination:** Azure App Service binds a Managed Certificate (`SNI SSL`) for `macrolog.dev`, terminating HTTPS at the Azure edge and forwarding `x-forwarded-proto` and `x-forwarded-host` to Next.js.
+- **Request Gate (`proxy.ts`):**
+  - Blocks all unauthenticated page and `/api/*` requests (pages redirect `307` to `/login`; API routes return `401`).
+  - Public auth endpoints (`/login`, `/api/auth/google`, `/api/auth/google/callback`, `/api/auth/logout`, `/api/auth/login`) stay reachable without a session cookie.
+  - `/api/workouts/import-health` accepts either an authenticated browser session cookie or a valid `x-webhook-secret` header matching `HEALTH_WEBHOOK_SECRET`.
+- **Owner-Only Google OAuth 2.0:** `/api/auth/google` sets a random `HttpOnly` CSRF `state` cookie and redirects to Google using `getPublicOrigin(req)` (`https://macrolog.dev/api/auth/google/callback`). The callback verifies the `state`, exchanges the authorization code, verifies `email_verified`, checks `OWNER_EMAIL`, and sets a 30-day HMAC-SHA256 signed `HttpOnly` `macrolog_session` cookie.
+
+### 8.5 Deployment Environment Variables
+
+| Location | Variable | Purpose |
+|---|---|---|
+| GitHub Secrets | `AZURE_WEBAPP_PUBLISH_PROFILE` | Deploy credentials for `azure/webapps-deploy@v3` |
+| Azure App Settings | `DATABASE_PATH` | Persistent SQLite file path (`/home/data/macrolog.db`) |
+| Azure App Settings | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` — persists `/home` across deployments/restarts |
+| Azure App Settings | `GEMINI_API_KEY` | Server-side Google Gemini API key |
+| Azure App Settings | `GEMINI_MODEL` | Optional model ID override |
+| Azure App Settings | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 Web Client credentials |
+| Azure App Settings | `OWNER_EMAIL` | Allowed Google account email(s) |
+| Azure App Settings | `AUTH_SECRET` | HMAC secret for signing `macrolog_session` cookies |
+| Azure App Settings | `HEALTH_WEBHOOK_SECRET` | Shared secret for automated `/api/workouts/import-health` requests |
