@@ -177,3 +177,7 @@ private struct WorkoutRow: View {
         .padding(.vertical, 2)
     }
 }
+
+#Preview {
+    ContentView()
+}
