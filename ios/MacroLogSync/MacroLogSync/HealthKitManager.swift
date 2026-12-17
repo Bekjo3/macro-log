@@ -141,10 +141,17 @@ final class HealthKitManager: ObservableObject {
         let dateStr = Self.dayFormatter.string(from: workout.startDate)
         let durationMinutes = max(1, Int((workout.duration / 60.0).rounded()))
 
-        let activeKcalDouble =
+        var activeKcalOpt =
             workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
-            ?? (await queryCumulativeSum(typeIdentifier: .activeEnergyBurned, unit: .kilocalorie(), start: workout.startDate, end: workout.endDate))
-            ?? 0
+        if activeKcalOpt == nil {
+            activeKcalOpt = await queryCumulativeSum(
+                typeIdentifier: .activeEnergyBurned,
+                unit: .kilocalorie(),
+                start: workout.startDate,
+                end: workout.endDate
+            )
+        }
+        let activeKcalDouble = activeKcalOpt ?? 0
         let activeCalories = max(0, Int(activeKcalDouble.rounded()))
 
         let basalKcalDouble =
@@ -153,9 +160,16 @@ final class HealthKitManager: ObservableObject {
         let totalCalories = max(activeCalories, Int((activeKcalDouble + basalKcalDouble).rounded()))
 
         let hrUnit = HKUnit.count().unitDivided(by: .minute())
-        let avgHrDouble =
+        var avgHrDouble =
             workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: hrUnit)
-            ?? (await queryDiscreteAverage(typeIdentifier: .heartRate, unit: hrUnit, start: workout.startDate, end: workout.endDate))
+        if avgHrDouble == nil {
+            avgHrDouble = await queryDiscreteAverage(
+                typeIdentifier: .heartRate,
+                unit: hrUnit,
+                start: workout.startDate,
+                end: workout.endDate
+            )
+        }
         let avgHeartRate = avgHrDouble.flatMap { ($0 >= 20 && $0 <= 260) ? Int($0.rounded()) : nil }
 
         let elevMeters = (workout.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())
@@ -283,10 +297,17 @@ final class HealthKitManager: ObservableObject {
             return splits
         }
 
-        let totalDistM =
+        var totalDistOpt =
             workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter())
-            ?? (await queryCumulativeSum(typeIdentifier: .distanceWalkingRunning, unit: .meter(), start: workout.startDate, end: workout.endDate))
-            ?? 0
+        if totalDistOpt == nil {
+            totalDistOpt = await queryCumulativeSum(
+                typeIdentifier: .distanceWalkingRunning,
+                unit: .meter(),
+                start: workout.startDate,
+                end: workout.endDate
+            )
+        }
+        let totalDistM = totalDistOpt ?? 0
 
         guard totalDistM > 0 else { return [] }
 
