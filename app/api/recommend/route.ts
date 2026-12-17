@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 
 const recommendSchema = {
   type: Type.OBJECT,
@@ -112,7 +113,7 @@ INSTRUCTIONS:
 - Keep each reason direct and concise (1 sentence).`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: [{ text: prompt }],
       config: {
         responseMimeType: "application/json",

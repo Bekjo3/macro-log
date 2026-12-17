@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 import { isValidIsoDate } from "@/app/lib/api-utils";
 
 const coachSchema = {
@@ -160,7 +161,7 @@ EVALUATION INSTRUCTIONS:
 4. Provide a 1-2 sentence assessment summary and specific action advice.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
+          model: getGeminiModel(),
           contents: [{ text: prompt }],
           config: {
             responseMimeType: "application/json",
