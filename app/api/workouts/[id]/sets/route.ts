@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 import {
   findBestCatalogExercise,
   syncWorkoutVolumeAndMuscles,
@@ -108,7 +109,7 @@ Match each exerciseName to the closest name from this catalog list:
 ${catalog.map((c) => c.name).join(", ")}`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
+          model: getGeminiModel(),
           contents: [{ text: prompt }],
           config: {
             responseMimeType: "application/json",

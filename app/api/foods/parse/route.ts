@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
+import { getGeminiModel } from "@/app/lib/gemini";
 import {
   isValidIsoDate,
   parseFiniteNumber,
@@ -191,7 +192,7 @@ Rules:
 - Set isFasting = true ONLY if it contains strictly plant-based/vegan ingredients (no meat, chicken, fish, dairy, milk, cheese, butter, or eggs).`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: getGeminiModel(),
       contents: [{ text: prompt }],
       config: {
         responseMimeType: "application/json",

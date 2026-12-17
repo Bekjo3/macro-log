@@ -80,10 +80,10 @@ export default function TrainingClient({ initialProfile }: TrainingClientProps) 
       <div className="border-b border-zinc-200 dark:border-zinc-800 pb-4 sm:pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-            Training Plan &amp; Sport Coaches
+            Training Plan
           </h1>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-            Configure your primary physique directive, manage concurrent swimming &amp; running goals, and track multi-month progression.
+            Set your main goal and track swimming or running progress.
           </p>
         </div>
 
@@ -108,10 +108,10 @@ export default function TrainingClient({ initialProfile }: TrainingClientProps) 
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Main training directive &amp; biometrics
+              Main goal &amp; stats
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Describe what you are training for. Active workout burn is added automatically to your base calorie target.
+              Workout burn is added to your base calorie target automatically.
             </p>
           </div>
           {saveMessage && (
@@ -178,7 +178,7 @@ export default function TrainingClient({ initialProfile }: TrainingClientProps) 
             disabled={isSaving}
             className="w-full sm:w-auto px-4 py-2 bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white text-xs sm:text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
           >
-            {isSaving ? "Saving..." : "Save directive & recalibrate targets"}
+            {isSaving ? "Saving..." : "Save"}
           </button>
         </div>
       </div>
