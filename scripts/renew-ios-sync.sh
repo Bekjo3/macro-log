@@ -6,6 +6,12 @@ PROJECT_PATH="$SCRIPT_DIR/../ios/MacroLogSync/MacroLogSync.xcodeproj"
 DERIVED_DATA="${TMPDIR:-/tmp}/macrolog-sync-build"
 
 if ! xcodebuild -version >/dev/null 2>&1; then
+  if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+    export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+  fi
+fi
+
+if ! xcodebuild -version >/dev/null 2>&1; then
   echo "Full Xcode is not installed or active via xcode-select."
   exit 1
 fi
