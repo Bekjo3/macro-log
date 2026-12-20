@@ -208,7 +208,7 @@ export default function SportCoachesPanel() {
             onChange={(e) =>
               setCategory(e.target.value as "general" | "swimming" | "running")
             }
-            className="sm:col-span-2 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
+            className="sm:col-span-2 w-full min-w-0 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
           >
             <option value="swimming">Swimming</option>
             <option value="running">Running</option>
@@ -248,7 +248,7 @@ export default function SportCoachesPanel() {
       {/* Swimming & Running Coach Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Swimming Coach */}
-        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
@@ -318,7 +318,7 @@ export default function SportCoachesPanel() {
         </div>
 
         {/* Running Coach */}
-        <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">

@@ -162,7 +162,7 @@ export default function CalendarClient({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Monthly Calendar Grid */}
-        <div className="lg:col-span-7 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="lg:col-span-7 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex items-center justify-between">
             <button
               type="button"
@@ -183,9 +183,9 @@ export default function CalendarClient({
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-zinc-500">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px] font-medium text-zinc-500">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
-              <div key={wd} className="py-1">
+              <div key={wd} className="py-1 min-w-0">
                 {wd}
               </div>
             ))}
@@ -196,7 +196,7 @@ export default function CalendarClient({
               Loading calendar...
             </div>
           ) : (
-            <div className="grid grid-cols-7 gap-1.5">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
               {cells.map((cell, idx) => {
                 if (!cell.dateStr || !cell.dayNum) {
                   return <div key={`empty-${idx}`} className="aspect-square" />;
@@ -220,7 +220,7 @@ export default function CalendarClient({
                     key={cell.dateStr}
                     type="button"
                     onClick={() => setSelectedDate(cell.dateStr!)}
-                    className={`aspect-square p-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${toneClass} ${
+                    className={`min-w-0 aspect-square p-1 sm:p-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${toneClass} ${
                       isSelected
                         ? "ring-2 ring-zinc-900 dark:ring-zinc-100"
                         : "hover:border-zinc-400"
@@ -276,7 +276,7 @@ export default function CalendarClient({
         </div>
 
         {/* Selected Day Details & Backfill Actions */}
-        <div className="lg:col-span-5 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-5">
+        <div className="lg:col-span-5 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 bg-white dark:bg-zinc-900 space-y-5">
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
             <div>
               <span className="text-[11px] text-zinc-500 block">Selected date</span>
@@ -366,19 +366,19 @@ export default function CalendarClient({
                     {activeDay.workouts.map((w) => (
                       <div
                         key={w.id}
-                        className="p-2.5 rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 flex justify-between text-xs"
+                        className="p-2.5 rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 flex justify-between gap-2 text-xs"
                       >
-                        <div>
-                          <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                        <div className="min-w-0">
+                          <span className="font-medium text-zinc-900 dark:text-zinc-100 break-words">
                             {w.workoutType}
                           </span>
                           {w.muscleGroups && (
-                            <span className="block text-[11px] text-zinc-500">
+                            <span className="block text-[11px] text-zinc-500 break-words">
                               {w.muscleGroups}
                             </span>
                           )}
                         </div>
-                        <div className="text-right font-mono">
+                        <div className="text-right font-mono shrink-0">
                           <div>{w.activeCalories} kcal</div>
                           <div className="text-[11px] text-zinc-500">
                             {w.durationMinutes} min
@@ -412,12 +412,12 @@ export default function CalendarClient({
                     {activeDay.foodLogs.map((f) => (
                       <div
                         key={f.id}
-                        className="p-2 rounded-lg border border-zinc-100 dark:border-zinc-800 flex justify-between text-xs"
+                        className="p-2 rounded-lg border border-zinc-100 dark:border-zinc-800 flex justify-between gap-2 text-xs"
                       >
-                        <span>
+                        <span className="min-w-0 break-words">
                           {f.name} ({f.quantity}x &bull; {f.mealSlot})
                         </span>
-                        <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                        <span className="font-mono text-zinc-600 dark:text-zinc-400 shrink-0">
                           {f.calories} kcal &bull; {f.proteinG}g P
                         </span>
                       </div>
