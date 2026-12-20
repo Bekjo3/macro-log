@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: deploy-macrolog
+  cancel-in-progress: false
+
 env:
   NODE_VERSION: "24.x"
   AZURE_WEBAPP_NAME: "macrolog"
