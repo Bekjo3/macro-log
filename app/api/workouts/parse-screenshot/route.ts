@@ -234,7 +234,10 @@ Ensure numerical values are integers. Ensure duration is total whole minutes.`;
     if (shouldSave) {
       const { extractedExercises: _ignored, ...workoutData } = parsedWorkout;
       const workoutLog = await prisma.workoutLog.create({
-        data: workoutData,
+        data: {
+          ...workoutData,
+          ...(workoutData.date === todayDate ? { performedAt: new Date() } : {}),
+        },
       });
       return NextResponse.json({ workoutLog });
     }

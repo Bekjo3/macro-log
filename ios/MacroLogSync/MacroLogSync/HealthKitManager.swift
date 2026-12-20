@@ -19,6 +19,12 @@ final class HealthKitManager: ObservableObject {
         return df
     }()
 
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fmt
+    }()
+
     func requestAuthorization() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else {
             errorMessage = "Apple Health is not available on this device."
@@ -198,6 +204,7 @@ final class HealthKitManager: ObservableObject {
         return WorkoutSyncPayload(
             externalId: workout.uuid.uuidString,
             date: dateStr,
+            performedAt: Self.isoFormatter.string(from: workout.endDate),
             workoutType: workoutType,
             activeCalories: activeCalories,
             totalCalories: totalCalories,

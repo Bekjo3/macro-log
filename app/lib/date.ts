@@ -35,6 +35,40 @@ export function getLocalIsoMonth(date: Date = new Date()): string {
 }
 
 /**
+ * Returns the UTC epoch milliseconds for 12:00 PM in DEFAULT_TIMEZONE on a YYYY-MM-DD date.
+ */
+export function getLocalNoonTimestampMs(dateStr: string): number {
+  const utcNoon = Date.parse(`${dateStr}T12:00:00Z`);
+  if (isNaN(utcNoon)) return Date.now();
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: DEFAULT_TIMEZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(utcNoon));
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const localAsUtc = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour") % 24,
+      get("minute"),
+      get("second")
+    );
+    const offsetMs = localAsUtc - utcNoon;
+    return utcNoon - offsetMs;
+  } catch {
+    return utcNoon;
+  }
+}
+
+/**
  * Returns the local date, clock time (e.g. "11:35 PM"), and time-of-day period
  * so AI coaches tailor meal/recovery advice to the user's actual hour.
  */
