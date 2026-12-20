@@ -74,6 +74,9 @@ export default function WorkoutsPage() {
   const [editingDateId, setEditingDateId] = useState<number | null>(null);
   const [editingDateVal, setEditingDateVal] = useState<string>("");
   const [isUpdatingDate, setIsUpdatingDate] = useState(false);
+  const [quickSetsText, setQuickSetsText] = useState("");
+  const [quickSetsDate, setQuickSetsDate] = useState("");
+  const [isLoggingQuickSets, setIsLoggingQuickSets] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -89,6 +92,9 @@ export default function WorkoutsPage() {
     const urlDate = new URLSearchParams(window.location.search).get("date");
     if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)) {
       setPreferredDate(urlDate);
+      setQuickSetsDate(urlDate);
+    } else {
+      setQuickSetsDate(getLocalDateStr(0));
     }
     fetchWorkouts();
   }, []);
@@ -271,6 +277,44 @@ export default function WorkoutsPage() {
       setError((err as Error).message);
     } finally {
       setIsUpdatingDate(false);
+    }
+  }
+
+  async function handleQuickSetsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickSetsText.trim()) return;
+
+    setIsLoggingQuickSets(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const targetDate = quickSetsDate || preferredDate || getLocalDateStr(0);
+      const res = await fetch("/api/workouts/quick-sets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: quickSetsText.trim(),
+          date: targetDate,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to log quick sets.");
+      }
+
+      setQuickSetsText("");
+      await fetchWorkouts();
+      if (data.workoutLog?.id) {
+        setExpandedSetsId(data.workoutLog.id);
+      }
+      const count = Array.isArray(data.created) ? data.created.length : 1;
+      setStatusMessage(
+        `Logged ${count} exercise ${count === 1 ? "entry" : "entries"} to ${targetDate}.`
+      );
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setIsLoggingQuickSets(false);
     }
   }
 
@@ -599,6 +643,46 @@ export default function WorkoutsPage() {
           )}
         </div>
       </div>
+
+      {/* Quick Unrecorded Bodyweight / Exercise Sets */}
+      <form
+        onSubmit={handleQuickSetsSubmit}
+        className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 bg-white dark:bg-zinc-900 space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+          <div>
+            <h2 className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Quick sets (no Watch)
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Log bodyweight or unrecorded exercises straight into your recovery map.
+            </p>
+          </div>
+          <input
+            type="date"
+            value={quickSetsDate}
+            onChange={(e) => e.target.value && setQuickSetsDate(e.target.value)}
+            aria-label="Quick sets date"
+            className="self-start sm:self-auto text-xs font-mono px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300"
+          />
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={quickSetsText}
+            onChange={(e) => setQuickSetsText(e.target.value)}
+            placeholder="e.g. 50 bicycle crunches, 3x15 walking lunges, 20 pushups"
+            className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+          />
+          <button
+            type="submit"
+            disabled={isLoggingQuickSets || !quickSetsText.trim()}
+            className="px-4 py-2 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white text-xs sm:text-sm font-medium disabled:opacity-50 min-h-[40px]"
+          >
+            {isLoggingQuickSets ? "Logging..." : "Log sets"}
+          </button>
+        </div>
+      </form>
 
       {/* Workout History */}
       <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
