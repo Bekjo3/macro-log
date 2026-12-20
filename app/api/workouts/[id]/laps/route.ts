@@ -12,16 +12,6 @@ const VALID_STROKES = [
   "unknown",
 ];
 
-function inferStrokeFromNote(note: string): string | null {
-  const lower = note.toLowerCase();
-  if (lower.includes("breast")) return "breaststroke";
-  if (lower.includes("back")) return "backstroke";
-  if (lower.includes("butter") || lower.includes("fly")) return "butterfly";
-  if (lower.includes("free") || lower.includes("crawl")) return "freestyle";
-  if (lower.includes("kick")) return "kickboard";
-  return null;
-}
-
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -60,14 +50,9 @@ export async function PATCH(
           });
         }
       }
-    } else {
-      const targetStroke = overrideStroke
-        ? String(overrideStroke).toLowerCase()
-        : noteText
-        ? inferStrokeFromNote(String(noteText))
-        : null;
-
-      if (targetStroke && VALID_STROKES.includes(targetStroke)) {
+    } else if (overrideStroke) {
+      const targetStroke = String(overrideStroke).toLowerCase();
+      if (VALID_STROKES.includes(targetStroke)) {
         await prisma.workoutLap.updateMany({
           where: { workoutLogId },
           data: {

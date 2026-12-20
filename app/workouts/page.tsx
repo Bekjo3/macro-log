@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, Fragment } from "react";
 import WorkoutSetsEditor, {
   WorkoutSetItem,
 } from "@/app/components/WorkoutSetsEditor";
-import HealthImportPanel from "@/app/components/HealthImportPanel";
 import SwimLapsEditor, {
   WorkoutLapItem,
 } from "@/app/components/SwimLapsEditor";
@@ -348,18 +347,10 @@ export default function WorkoutsPage() {
         </div>
       )}
 
-      {/* Apple Health / Watch Telemetry Import */}
-      <HealthImportPanel
-        onImported={(msg) => {
-          setStatusMessage(msg);
-          fetchWorkouts();
-        }}
-      />
-
       {/* Upload & Parsed Output Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Screenshot Intake Column */}
-        <div className="lg:col-span-6 space-y-3 sm:space-y-4">
+        <div className="lg:col-span-6 min-w-0 space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
               Screenshot intake
@@ -469,7 +460,7 @@ export default function WorkoutsPage() {
         </div>
 
         {/* Parsed Result Column */}
-        <div className="lg:col-span-6 space-y-3 sm:space-y-4">
+        <div className="lg:col-span-6 min-w-0 space-y-3 sm:space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100">
               Extracted metrics
