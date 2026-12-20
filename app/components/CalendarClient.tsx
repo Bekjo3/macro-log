@@ -97,7 +97,11 @@ export default function CalendarClient({
     if (!selectedDate) return;
     setIsGradingDay(true);
     try {
-      const res = await fetch(`/api/coach?date=${selectedDate}`);
+      const res = await fetch("/api/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: selectedDate }),
+      });
       if (res.ok) {
         const data = await res.json();
         setDayCoach(data);

@@ -153,7 +153,11 @@ export default function DashboardClient({
 
   async function fetchCoachData() {
     try {
-      const res = await fetch("/api/coach");
+      const res = await fetch("/api/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
       if (res.ok) {
         const data = await res.json();
         setCoachData(data);
