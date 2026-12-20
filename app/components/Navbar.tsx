@@ -60,58 +60,56 @@ export default function Navbar() {
 
   return (
     <header className="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sticky top-0 z-50">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 sm:gap-8">
-          <Link href="/" className="flex items-center gap-2 py-1">
-            <svg
-              viewBox="0 0 256 256"
-              width="22"
-              height="22"
-              className="shrink-0"
-              aria-hidden="true"
-            >
-              <g className="fill-zinc-950 dark:fill-zinc-50">
-                <path d="M18 76 V18 H76 V40 H40 V76 Z" />
-                <path d="M180 18 H238 V76 H216 V40 H180 Z" />
-                <path d="M238 180 V238 H180 V216 H216 V180 Z" />
-                <path d="M76 238 H18 V180 H40 V216 H76 Z" />
-                <path d="M62 190 V66 H90 L127 103 L108 122 L90 104 V190 Z" />
-              </g>
-              <path
-                className="fill-emerald-600 dark:fill-emerald-500"
-                d="M119 134 L166 87 V66 H194 V190 H166 V125 L138 153 Z"
-              />
-            </svg>
-            <span className="font-semibold text-base tracking-tight text-zinc-950 dark:text-zinc-50">
-              MacroLog
-            </span>
-          </Link>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5">
+        <Link href="/" className="flex items-center gap-2 py-1 shrink-0 order-1">
+          <svg
+            viewBox="0 0 256 256"
+            width="22"
+            height="22"
+            className="shrink-0"
+            aria-hidden="true"
+          >
+            <g className="fill-zinc-950 dark:fill-zinc-50">
+              <path d="M18 76 V18 H76 V40 H40 V76 Z" />
+              <path d="M180 18 H238 V76 H216 V40 H180 Z" />
+              <path d="M238 180 V238 H180 V216 H216 V180 Z" />
+              <path d="M76 238 H18 V180 H40 V216 H76 Z" />
+              <path d="M62 190 V66 H90 L127 103 L108 122 L90 104 V190 Z" />
+            </g>
+            <path
+              className="fill-emerald-600 dark:fill-emerald-500"
+              d="M119 134 L166 87 V66 H194 V190 H166 V125 L138 153 Z"
+            />
+          </svg>
+          <span className="font-semibold text-base tracking-tight text-zinc-950 dark:text-zinc-50">
+            MacroLog
+          </span>
+        </Link>
 
-          <nav className="flex items-center gap-0.5 sm:gap-1">
-            {navLinks.map((link) => {
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm transition-colors rounded-md touch-manipulation ${
-                    isActive
-                      ? "text-zinc-950 font-medium bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-100"
-                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+        <nav className="w-full sm:w-auto sm:flex-1 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-1 sm:ml-6 overflow-x-auto order-3 sm:order-2">
+          {navLinks.map((link) => {
+            const isActive = pathname === link.href;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={`px-2 sm:px-3 py-1.5 text-xs sm:text-sm whitespace-nowrap shrink-0 transition-colors rounded-md touch-manipulation ${
+                  isActive
+                    ? "text-zinc-950 font-medium bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-100"
+                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                }`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </nav>
 
         <button
           onClick={toggleTsomMode}
           disabled={isToggling}
           type="button"
-          className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors touch-manipulation flex items-center gap-1.5 ${
+          className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors touch-manipulation flex items-center gap-1.5 shrink-0 order-2 sm:order-3 ${
             tsomMode
               ? "bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300"
               : "bg-zinc-50 border-zinc-200 text-zinc-600 hover:text-zinc-900 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-400"
