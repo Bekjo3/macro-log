@@ -138,9 +138,9 @@ export async function GET(req: NextRequest) {
         baselineCalories > 0 ? baselineCalories + day.activeBurn : day.activeBurn;
       day.caloriesMet =
         baselineCalories > 0 &&
-        day.caloriesConsumed >= day.adjustedCalorieTarget * 0.9;
+        day.caloriesConsumed >= day.adjustedCalorieTarget;
       day.proteinMet =
-        baselineProtein > 0 && day.proteinConsumed >= day.baselineProtein * 0.9;
+        baselineProtein > 0 && day.proteinConsumed >= day.baselineProtein;
 
       const hasAnyData = day.workoutCount > 0 || day.foodLogs.length > 0;
       if (!hasAnyData) {
