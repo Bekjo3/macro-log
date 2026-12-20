@@ -61,7 +61,7 @@ final class HealthKitManager: ObservableObject {
         let predicate = HKQuery.predicateForSamples(withStart: startDate, end: Date(), options: .strictStartDate)
 
         do {
-            let hkWorkouts = try await queryWorkouts(predicate: predicate, limit: 30)
+            let hkWorkouts = try await queryWorkouts(predicate: predicate, limit: HKObjectQueryNoLimit)
             var payloads: [WorkoutSyncPayload] = []
             payloads.reserveCapacity(hkWorkouts.count)
 

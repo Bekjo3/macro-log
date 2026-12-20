@@ -12,6 +12,7 @@
 		A10000030000000000000001 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000001 /* Models.swift */; };
 		A10000040000000000000001 /* HealthKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000001 /* HealthKitManager.swift */; };
 		A10000050000000000000001 /* MacroLogClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000001 /* MacroLogClient.swift */; };
+		A10000060000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +23,7 @@
 		B10000050000000000000001 /* MacroLogClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacroLogClient.swift; sourceTree = "<group>"; };
 		B10000060000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000070000000000000001 /* MacroLogSync.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MacroLogSync.entitlements; sourceTree = "<group>"; };
+		B10000080000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B10000990000000000000001 /* MacroLogSync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacroLogSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -54,6 +56,7 @@
 				B10000050000000000000001 /* MacroLogClient.swift */,
 				B10000060000000000000001 /* Info.plist */,
 				B10000070000000000000001 /* MacroLogSync.entitlements */,
+				B10000080000000000000001 /* Assets.xcassets */,
 			);
 			path = MacroLogSync;
 			sourceTree = "<group>";
@@ -124,6 +127,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000060000000000000001 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -185,6 +189,7 @@
 		F30000010000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MacroLogSync/MacroLogSync.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -210,6 +215,7 @@
 		F30000020000000000000001 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = MacroLogSync/MacroLogSync.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -254,7 +260,6 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
-
 	};
 	rootObject = F00000010000000000000001 /* Project object */;
 }
