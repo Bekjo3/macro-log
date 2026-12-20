@@ -18,12 +18,13 @@
 
 ### Constraint 1 — Workouts: Screenshot + Apple Health Intake (No Blank Manual Forms)
 - Workout sessions enter via **fitness app screenshots** or **Apple Health telemetry import** (`export.xml` / Shortcuts or Health Auto Export JSON webhook).
-- **Never build standalone manual workout creation forms.**
+- **Never build standalone manual workout creation forms** (manual calorie/duration/HR forms).
 - Routes:
   - `POST /api/workouts/parse-screenshot`
   - `POST /api/workouts/import-health`
-- **Post-Import Enrichment**:
+- **Quick Sets & Post-Import Enrichment**:
   - Gym/machine strength sessions can attach specific exercises, sets, reps, and weights (`POST /api/workouts/[id]/sets`) via the Exercise Catalog or plain text when Apple Watch / summary screenshots do not show individual lifts.
+  - Spontaneous unrecorded bodyweight/strength sets done without a Watch can be logged in plain text (`POST /api/workouts/quick-sets`), which resolves exercises against the catalog and updates muscle recovery without creating manual calorie/duration forms.
   - Swim sessions support stroke correction overrides (`PATCH /api/workouts/[id]/laps`) to fix Apple Watch stroke misdetections.
 
 ### Constraint 2 — Foods: Log Once, Reuse Forever
