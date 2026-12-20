@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { isPrismaNotFoundError } from "@/app/lib/api-utils";
 import { getLocalIsoDate } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { searchParams } = new URL(req.url);
     const tsomOnly = searchParams.get("tsomOnly") === "true";
@@ -44,6 +47,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { searchParams } = new URL(req.url);
     const logIdParam = searchParams.get("logId");

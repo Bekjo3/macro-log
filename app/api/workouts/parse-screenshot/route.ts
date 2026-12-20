@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
+import { requireApiSession } from "@/app/lib/auth";
 import { getLocalIsoDate } from "@/app/lib/date";
 
 const workoutSchema = {
@@ -82,6 +83,8 @@ const workoutSchema = {
 };
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

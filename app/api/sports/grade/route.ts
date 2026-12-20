@@ -6,6 +6,7 @@ import {
   computeRunningTrends,
   computeSwimmingTrends,
 } from "@/app/lib/sport-trends";
+import { requireApiSession } from "@/app/lib/auth";
 
 const sportGradeSchema = {
   type: Type.OBJECT,
@@ -45,7 +46,9 @@ const sportGradeSchema = {
   ],
 };
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const [swimming, running] = await Promise.all([
       computeSwimmingTrends(),
@@ -63,6 +66,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const body = await req.json().catch(() => ({}));
     const sport =

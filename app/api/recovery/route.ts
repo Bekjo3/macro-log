@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { calculateMuscleRecovery } from "@/app/lib/recovery";
+import { requireApiSession } from "@/app/lib/auth";
 
 export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date");

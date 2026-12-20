@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { isPrismaNotFoundError, readJsonObject } from "@/app/lib/api-utils";
+import { requireApiSession } from "@/app/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const goals = await prisma.trainingGoal.findMany({
       orderBy: [{ isActive: "desc" }, { id: "asc" }],
@@ -18,6 +21,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.response;
@@ -51,6 +56,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.response;
@@ -92,6 +99,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const idParam = req.nextUrl.searchParams.get("id");
     const id = idParam ? parseInt(idParam, 10) : NaN;

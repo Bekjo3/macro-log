@@ -4,6 +4,7 @@ import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { calculateMuscleRecovery, TRACKED_MUSCLES } from "@/app/lib/recovery";
 import { getLocalIsoDate } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 const gradeSchema = {
   type: Type.OBJECT,
@@ -52,6 +53,8 @@ const gradeSchema = {
 };
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const body = await req.json().catch(() => ({}));
     const today = body.date || getLocalIsoDate();

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { parseFiniteNumber, readJsonObject } from "@/app/lib/api-utils";
+import { requireApiSession } from "@/app/lib/auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     let profile = await prisma.userProfile.findFirst({ where: { id: 1 } });
     if (!profile) {
@@ -30,6 +33,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.response;

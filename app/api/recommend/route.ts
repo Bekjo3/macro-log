@@ -3,6 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { getLocalTimeContext } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 const recommendSchema = {
   type: Type.OBJECT,
@@ -37,6 +38,8 @@ const recommendSchema = {
 };
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const body = await req.json().catch(() => ({}));
     const timeCtx = getLocalTimeContext();

@@ -8,6 +8,7 @@ import {
   readJsonObject,
 } from "@/app/lib/api-utils";
 import { getLocalIsoDate } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 const foodSchema = {
   type: Type.OBJECT,
@@ -62,6 +63,8 @@ const foodSchema = {
 };
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const parsedBody = await readJsonObject(req);
     if (!parsedBody.ok) return parsedBody.response;
