@@ -232,7 +232,7 @@ export default function SportCoachesPanel() {
             type="text"
             value={targetMetric}
             onChange={(e) => setTargetMetric(e.target.value)}
-            placeholder="Target metric"
+            placeholder="Target (e.g. 2:00/100m)"
             className="sm:col-span-2 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950"
           />
           <button
