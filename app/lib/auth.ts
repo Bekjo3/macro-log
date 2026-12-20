@@ -34,13 +34,19 @@ export function isGoogleAuthEnabled(): boolean {
   return getGoogleClientId().length > 0 && getGoogleClientSecret().length > 0;
 }
 
-export function isAuthEnabled(): boolean {
+export function isAuthConfigured(): boolean {
   return (
     isPasswordAuthEnabled() ||
     isGoogleAuthEnabled() ||
     getGoogleClientId().length > 0 ||
     getOwnerEmails().length > 0
   );
+}
+
+export function isAuthEnabled(): boolean {
+  // Fail closed in production so missing env vars never leave the app open.
+  if (process.env.NODE_ENV === "production") return true;
+  return isAuthConfigured();
 }
 
 export function isAllowedOwnerEmail(email: string | undefined | null): boolean {
@@ -51,13 +57,14 @@ export function isAllowedOwnerEmail(email: string | undefined | null): boolean {
   return allowed.some((entry) => timingSafeEqualStrings(normalized, entry));
 }
 
-function getSigningSecret(): string {
-  return (
+function getSigningSecret(): string | null {
+  const configured =
     process.env.AUTH_SECRET?.trim() ||
     getGoogleClientSecret() ||
-    getAccessPassword() ||
-    "macrolog-fallback-dev"
-  );
+    getAccessPassword();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") return null;
+  return "macrolog-fallback-dev";
 }
 
 export function verifyPassword(candidate: string): boolean {
@@ -109,11 +116,15 @@ export function buildSessionCookieOptions(req: NextRequest, maxAge = SESSION_MAX
 }
 
 export function createSessionToken(subject = "owner"): string {
+  const signingSecret = getSigningSecret();
+  if (!signingSecret) {
+    throw new Error("Session signing secret is not configured.");
+  }
   const expiresAt = Date.now() + SESSION_MAX_AGE_SEC * 1000;
   const cleanSub = subject.replace(/[^a-zA-Z0-9._@-]/g, "");
   const payload = `owner:${cleanSub}:${expiresAt}`;
   const sig = crypto
-    .createHmac("sha256", getSigningSecret())
+    .createHmac("sha256", signingSecret)
     .update(payload)
     .digest("hex");
   return `${payload}.${sig}`;
@@ -122,6 +133,9 @@ export function createSessionToken(subject = "owner"): string {
 export function verifySessionToken(token: string | undefined): boolean {
   if (!isAuthEnabled()) return true;
   if (!token) return false;
+
+  const signingSecret = getSigningSecret();
+  if (!signingSecret) return false;
 
   const dotIdx = token.lastIndexOf(".");
   if (dotIdx <= 0) return false;
@@ -135,7 +149,7 @@ export function verifySessionToken(token: string | undefined): boolean {
   if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return false;
 
   const expectedSig = crypto
-    .createHmac("sha256", getSigningSecret())
+    .createHmac("sha256", signingSecret)
     .update(payload)
     .digest("hex");
 
