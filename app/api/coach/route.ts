@@ -189,6 +189,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
+
   try {
     const { searchParams } = new URL(req.url);
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
