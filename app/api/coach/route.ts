@@ -4,6 +4,7 @@ import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { isValidIsoDate } from "@/app/lib/api-utils";
 import { getLocalTimeContext } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 const coachSchema = {
   type: Type.OBJECT,
@@ -44,6 +45,8 @@ const coachSchema = {
 };
 
 export async function GET(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date");

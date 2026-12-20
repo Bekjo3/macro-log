@@ -11,6 +11,7 @@ import {
   parseFiniteNumber,
   readJsonObject,
 } from "@/app/lib/api-utils";
+import { requireApiSession } from "@/app/lib/auth";
 
 const setsParseSchema = {
   type: Type.OBJECT,
@@ -36,9 +37,11 @@ const setsParseSchema = {
 };
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { id } = await context.params;
     const workoutLogId = parseInt(id, 10);
@@ -67,6 +70,8 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { id } = await context.params;
     const workoutLogId = parseInt(id, 10);

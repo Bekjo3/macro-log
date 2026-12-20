@@ -6,8 +6,11 @@ import {
   readJsonObject,
 } from "@/app/lib/api-utils";
 import { getLocalIsoDate } from "@/app/lib/date";
+import { requireApiSession } from "@/app/lib/auth";
 
 export async function POST(req: NextRequest) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const parsed = await readJsonObject(req);
     if (!parsed.ok) return parsed.response;

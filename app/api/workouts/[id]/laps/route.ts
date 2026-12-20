@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { isPrismaNotFoundError, readJsonObject } from "@/app/lib/api-utils";
+import { requireApiSession } from "@/app/lib/auth";
 
 const VALID_STROKES = [
   "freestyle",
@@ -16,6 +17,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const unauth = requireApiSession(req);
+  if (unauth) return unauth;
   try {
     const { id } = await context.params;
     const workoutLogId = parseInt(id, 10);

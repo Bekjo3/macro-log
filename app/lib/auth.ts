@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 export const SESSION_COOKIE_NAME = "macrolog_session";
 export const OAUTH_STATE_COOKIE_NAME = "macrolog_oauth_state";
@@ -140,4 +140,18 @@ export function verifySessionToken(token: string | undefined): boolean {
     .digest("hex");
 
   return timingSafeEqualStrings(providedSig, expectedSig);
+}
+
+/**
+ * Enforces an authenticated owner session cookie inside API route handlers
+ * as defense-in-depth alongside edge gating in proxy.ts.
+ */
+export function requireApiSession(req: NextRequest): NextResponse | null {
+  if (!isAuthEnabled()) return null;
+  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (verifySessionToken(token)) return null;
+  return NextResponse.json(
+    { error: "Authentication required." },
+    { status: 401 }
+  );
 }
