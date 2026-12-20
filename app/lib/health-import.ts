@@ -16,6 +16,7 @@ export interface NormalizedSplitInput {
 }
 
 export interface NormalizedHealthWorkout {
+  externalId?: string | null;
   date: string;
   workoutType: string;
   activeCalories: number;
@@ -231,7 +232,14 @@ export function normalizeHealthJsonPayload(
         }
       );
 
+      const rawExternalId = String(
+        item.externalId ?? item.uuid ?? item.id ?? ""
+      )
+        .trim()
+        .slice(0, 120);
+
       return {
+        externalId: rawExternalId || null,
         date,
         workoutType,
         activeCalories,
@@ -372,6 +380,10 @@ export function parseAppleHealthXml(
     }
 
     workouts.push({
+      externalId: `xml:${startDate}:${rawActivity}:${Math.round(totalDistanceM)}`.slice(
+        0,
+        120
+      ),
       date,
       workoutType,
       activeCalories,

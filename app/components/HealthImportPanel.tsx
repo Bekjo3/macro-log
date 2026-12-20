@@ -30,7 +30,12 @@ export default function HealthImportPanel({
       if (!res.ok) {
         throw new Error(data.error || "Failed to import Apple Health file.");
       }
-      onImported(`Imported ${data.importedCount} workout(s) from Apple Health.`);
+      const skipped = Number(data.skippedCount || 0);
+      onImported(
+        `Imported ${data.importedCount} workout(s) from Apple Health${
+          skipped > 0 ? ` (${skipped} already synced)` : ""
+        }.`
+      );
       setIsOpen(false);
     } catch (err: unknown) {
       setError((err as Error).message);
@@ -58,7 +63,12 @@ export default function HealthImportPanel({
         throw new Error(data.error || "Failed to import JSON payload.");
       }
       setJsonInput("");
-      onImported(`Imported ${data.importedCount} workout(s) via Health JSON.`);
+      const skipped = Number(data.skippedCount || 0);
+      onImported(
+        `Imported ${data.importedCount} workout(s) via Health JSON${
+          skipped > 0 ? ` (${skipped} already synced)` : ""
+        }.`
+      );
       setIsOpen(false);
     } catch (err: unknown) {
       setError((err as Error).message);
@@ -111,11 +121,11 @@ export default function HealthImportPanel({
               </div>
               <div>
                 <p className="font-medium text-zinc-800 dark:text-zinc-200 mb-1">
-                  Automatic sync (after each swim or run)
+                  iPhone Sync App (free via Xcode)
                 </p>
                 <ul className="list-disc list-inside space-y-0.5">
-                  <li>Install <strong>Health Auto Export</strong> (iOS) and add a REST automation pointing to <code className="font-mono text-zinc-800 dark:text-zinc-200">/api/workouts/import-health</code>.</li>
-                  <li>Or create an Apple <strong>Shortcut</strong> triggered when a workout ends that sends your workout JSON payload via <code className="font-mono text-zinc-800 dark:text-zinc-200">POST</code>.</li>
+                  <li>Open <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">ios/MacroLogSync/MacroLogSync.xcodeproj</code> in Xcode on your Mac to install the 1-tap HealthKit sync app onto your iPhone.</li>
+                  <li>Set the webhook header <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">x-webhook-secret</code> to match <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">HEALTH_WEBHOOK_SECRET</code>.</li>
                 </ul>
               </div>
             </div>

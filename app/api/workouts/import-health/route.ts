@@ -14,6 +14,30 @@ import {
 
 const MAX_IMPORT_BYTES = 20 * 1024 * 1024; // 20 MB
 
+function isAuthorizedImportRequest(req: NextRequest): boolean {
+  const webhookSecret = process.env.HEALTH_WEBHOOK_SECRET?.trim();
+  const hasSessionCookie =
+    isAuthEnabled() &&
+    verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const hasWebhookSecret = verifyWebhookSecret(
+    req.headers.get("x-webhook-secret")
+  );
+  if (!webhookSecret) {
+    return !isAuthEnabled() || hasSessionCookie;
+  }
+  return hasSessionCookie || hasWebhookSecret;
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthorizedImportRequest(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized webhook secret." },
+      { status: 401 }
+    );
+  }
+  return NextResponse.json({ ok: true, status: "ready" });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const contentLength = Number(req.headers.get("content-length") || 0);
@@ -24,15 +48,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const webhookSecret = process.env.HEALTH_WEBHOOK_SECRET?.trim();
-    const hasSessionCookie =
-      isAuthEnabled() &&
-      verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);
-    const hasWebhookSecret = verifyWebhookSecret(
-      req.headers.get("x-webhook-secret")
-    );
-
-    if (webhookSecret && !hasSessionCookie && !hasWebhookSecret) {
+    if (!isAuthorizedImportRequest(req)) {
       return NextResponse.json(
         { error: "Unauthorized webhook secret." },
         { status: 401 }
@@ -102,9 +118,33 @@ export async function POST(req: NextRequest) {
     }
 
     const created = [];
+    let skippedCount = 0;
+
     for (const w of workoutsToImport) {
+      const existing = w.externalId
+        ? await prisma.workoutLog.findUnique({
+            where: { externalId: w.externalId },
+            select: { id: true },
+          })
+        : await prisma.workoutLog.findFirst({
+            where: {
+              source: "apple_health",
+              date: w.date,
+              workoutType: w.workoutType,
+              durationMinutes: w.durationMinutes,
+              activeCalories: w.activeCalories,
+            },
+            select: { id: true },
+          });
+
+      if (existing) {
+        skippedCount += 1;
+        continue;
+      }
+
       const saved = await prisma.workoutLog.create({
         data: {
+          ...(w.externalId ? { externalId: w.externalId } : {}),
           date: w.date,
           workoutType: w.workoutType,
           activeCalories: w.activeCalories,
@@ -152,8 +192,12 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { importedCount: created.length, workouts: created },
-      { status: 201 }
+      {
+        importedCount: created.length,
+        skippedCount,
+        workouts: created,
+      },
+      { status: created.length > 0 ? 201 : 200 }
     );
   } catch (err: unknown) {
     const error = err as Error;

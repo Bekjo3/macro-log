@@ -44,6 +44,7 @@ model DailyFoodLog {
 
 model WorkoutLog {
   id              Int                  @id @default(autoincrement())
+  externalId      String?              @unique
   date            String
   workoutType     String
   activeCalories  Int
