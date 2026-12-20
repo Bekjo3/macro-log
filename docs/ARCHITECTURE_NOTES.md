@@ -1,90 +1,76 @@
-# MacroLog — Engineering & System Design Notes
+# MacroLog — Architecture Notes
 
-Reference notes covering the core system design patterns used in MacroLog and why each architectural choice was made.
-
----
-
-## 1. Browser Sandbox vs. Native OS Capabilities (Why HealthKit Requires Swift)
-
-- **Why a website cannot read Apple Health:** Web browsers (Safari, Chrome) isolate JavaScript inside a strict sandbox. Web pages can only access standardized Web APIs (camera, geolocation, file upload). Apple intentionally provides **no Web API** for HealthKit.
-- **OS-level enforcement:** On iOS, `HealthKit` is an encrypted on-device store protected by:
-  1. A signed binary entitlement (`com.apple.developer.healthkit` in `MacroLogSync.entitlements`).
-  2. A mandatory `Info.plist` usage prompt (`NSHealthShareUsageDescription`).
-  3. Per-category user consent (`HKHealthStore.requestAuthorization`).
-- **Takeaway:** When a feature depends on OS-sandboxed hardware/data (HealthKit, Bluetooth background peripherals, NFC), you pair a lightweight native client (**producer**) with your web API (**consumer**).
+Technical notes summarizing the design constraints and trade-offs used in MacroLog.
 
 ---
 
-## 2. Push vs. Pull Ingestion (Why Apple Has No Cloud Health API)
+## 1. Browser Sandbox vs. Native HealthKit Access
 
-- **Why Azure cannot "pull" from Apple:** In many integrations (e.g. Strava or GitHub OAuth), a backend server pulls data from the provider's cloud REST API. Apple deliberately avoids exposing an iCloud Health REST API:
-  - Health data is treated as sensitive medical/biometric telemetry.
-  - Apple end-to-end encrypts Health data in iCloud backups so even Apple's own servers cannot decrypt or serve arbitrary queries against `HKWorkout` records.
-  - Keeping HealthKit strictly local prevents an OAuth token leak from exposing years of biometric history in the cloud.
-- **Solution (Push Webhook):** The data lives on the user's phone, so the phone app (`MacroLogSync`) reads the requested range locally and **pushes** a compact JSON payload via HTTPS `POST /api/workouts/import-health` directly to your server — no third-party fitness cloud in between.
+- **Browser sandbox:** Safari and Chrome restrict client JavaScript to standardized Web APIs and expose no Web API for Apple HealthKit.
+- **OS enforcement:** On iOS, `HealthKit` is an on-device store gated by:
+  1. Code-signed capability entitlement (`com.apple.developer.healthkit` in `MacroLogSync.entitlements`).
+  2. Declared `Info.plist` usage string (`NSHealthShareUsageDescription`).
+  3. Runtime per-type user authorization (`HKHealthStore.requestAuthorization`).
+- **Pattern:** Hardware/OS-gated telemetry is read by a lightweight native producer (`ios/MacroLogSync`) and posted to the Next.js backend.
+
+---
+
+## 2. Push vs. Pull Ingestion
+
+- **No cloud pull API:** Apple Health iCloud backups are end-to-end encrypted; Apple exposes no server-side Health REST API comparable to Strava or Garmin OAuth.
+- **Push webhook:** `MacroLogSync` queries requested `HKWorkout` intervals locally on-device and posts compact JSON payloads directly to `POST /api/workouts/import-health`.
 
 ---
 
 ## 3. Dual Auth Planes & Constant-Time Secret Verification
 
-MacroLog serves two different types of clients and authenticates each appropriately:
+MacroLog separates browser authentication from native ingestion authentication:
 
-1. **Human Users (Web Browser) — Google OAuth 2.0 + `HttpOnly` Session Cookie:**
-   - Redirects to Google with a random CSRF `state` cookie, exchanges the one-time authorization `code` server-side, verifies `email_verified` and `OWNER_EMAIL`, and sets an HMAC-SHA256 signed `HttpOnly` cookie (`macrolog_session`).
-   - Browser JavaScript cannot read `HttpOnly` cookies, mitigating XSS session theft.
-2. **Machine / Mobile Client (`MacroLogSync`) — Shared Secret Header (`x-webhook-secret`):**
-   - A native Swift `URLSession` request does not carry a Safari browser cookie.
-   - Instead, you store the shared secret in **iOS Keychain** on the client and set `HEALTH_WEBHOOK_SECRET` in Azure App Settings (or `.env.local` locally) on the server.
-   - `MacroLogSync` sends `x-webhook-secret: <secret>` in an HTTPS header (never in URL query params, which get logged by proxies and web servers).
-   - On the server, `proxy.ts` AND `/api/workouts/import-health` both call `verifyWebhookSecret()`, which uses `crypto.timingSafeEqual` so attackers cannot infer matching characters via microsecond response-time side channels.
-   - **Defense in Depth:** Checking auth both at the edge middleware (`proxy.ts`) and inside the route handler ensures misconfigured routing rules cannot accidentally expose an endpoint.
+1. **Web Client — Google OAuth 2.0 + `HttpOnly` Session Cookie:**
+   - Uses a random `HttpOnly` CSRF `state` cookie, server-side authorization code exchange, `email_verified` and `OWNER_EMAIL` allowlist enforcement, and an HMAC-SHA256 signed `HttpOnly` cookie (`macrolog_session`).
+2. **Native Client (`MacroLogSync`) — Header Secret (`x-webhook-secret`):**
+   - Stores the shared secret in iOS Keychain and transmits it via the `x-webhook-secret` HTTP header (never in URL query parameters).
+   - Both `proxy.ts` and `app/api/workouts/import-health/route.ts` verify the header against `HEALTH_WEBHOOK_SECRET` using `crypto.timingSafeEqual` for defense in depth and timing side-channel resistance.
 
 ---
 
-## 4. Two-Layer Idempotency (Never Trust Client State Alone)
+## 4. Two-Layer Idempotency
 
-In distributed systems, network requests fail, time out, and retry — and mobile clients can be reinstalled or have local storage cleared.
-
-- **Client-side optimization:** `MacroLogSync` caches uploaded `HKWorkout.uuid`s in `syncedIds` so **Sync New** skips already-uploaded workouts and saves bandwidth.
-- **Server-side guarantee:** `WorkoutLog.externalId` has a database `UNIQUE` constraint. Before inserting in `POST /api/workouts/import-health`, the server checks `externalId` (and falls back to checking `(source, date, workoutType, durationMinutes, activeCalories)`).
-- **Result:** Sending the same workout 10 times behaves **idempotently** — 1 row stored, `0` duplicates, and `skippedCount` returned cleanly (`200 OK`).
+- **Client-side filtering:** `MacroLogSync` caches synced `HKWorkout.uuid` values in `syncedIds` so **Sync New** avoids re-uploading known workouts.
+- **Server-side enforcement:** `WorkoutLog.externalId` carries a database `UNIQUE` index. `POST /api/workouts/import-health` deduplicates against `externalId` (with fallback matching on `source`, `date`, `workoutType`, `durationMinutes`, `activeCalories`) so retries produce zero duplicate rows and return `skippedCount`.
 
 ---
 
-## 5. Deterministic Core + Bounded AI Payload
+## 5. Deterministic Core + Bounded AI Prompts
 
-LLMs are slow, expensive, non-deterministic, and terrible at exact arithmetic. MacroLog separates deterministic compute from AI reasoning:
-
-- **Deterministic in Code / SQL (Zero AI):**
-  - Muscle recovery percentages (exponential time decay over logged sets & sport durations).
-  - Daily calorie scaling (`baseline + activeBurn`).
-  - Multi-month swimming & running trends (`WorkoutLap` pace/100m, stroke counts, `WorkoutSplit` pace/km across all historical sessions).
+- **Deterministic computation (SQL / TypeScript):**
+  - Muscle recovery percentages via exponential time decay over logged sets and sport durations.
+  - Daily calorie adjustment (`baseline + activeBurn`).
+  - Long-horizon swimming and running trends (`WorkoutLap` pace/100m, stroke counts, `WorkoutSplit` pace/km).
   - Repeat food logging (`POST /api/foods/log-saved`).
-- **Bounded AI Prompts:** Instead of stuffing 200 raw workout logs into Gemini, the server computes lifetime/30d/90d summary metrics in SQL/TypeScript and sends Gemini **only the compact trend summary + the last 3–5 sessions**, keeping latency low, costs predictable, and outputs structured via `responseSchema`.
+- **Bounded Gemini payloads:** Historical multi-month trends are aggregated deterministically in SQL/TypeScript; Gemini receives only the aggregated trend summary plus the latest 3–5 sessions, with structured JSON enforced via `responseSchema`.
 
 ---
 
-## 6. Reverse-Proxy Origin Resolution (`x-forwarded-proto` / `x-forwarded-host`)
+## 6. Reverse-Proxy Origin Resolution
 
-Cloud hosts like Azure App Service terminate HTTPS at an edge load balancer and forward plain HTTP internally to Node (`localhost:8080`).
-- If Next.js built OAuth `redirect_uri` blindly from `req.url`, it would see `http://localhost:8080` and break Google OAuth in production.
-- `getPublicOrigin(req)` in `app/lib/auth.ts` inspects `x-forwarded-host` and `x-forwarded-proto` (or an explicit `APP_URL` override) so `redirect_uri` resolves accurately behind localhost, Azure default domains, or custom domains (`https://macrolog.dev`).
+Reverse proxies such as Azure App Service terminate TLS at the edge and forward plain HTTP internally. `getPublicOrigin(req)` in `app/lib/auth.ts` reads `x-forwarded-host` and `x-forwarded-proto` (or `APP_URL`) so OAuth `redirect_uri` values resolve to the public origin (`https://macrolog.dev`).
 
 ---
 
-## 7. SQLite Persistence & Concurrency in Containerized Hosting
+## 7. SQLite Persistence & Concurrency on Azure App Service
 
-- **Ephemeral vs. Persistent Disk:** Azure App Service container filesystems wipe on redeploy/restart (`wwwroot`), while `/home` persists across deploys when `WEBSITES_ENABLE_APP_SERVICE_STORAGE=true`. Putting `DATABASE_PATH=/home/data/macrolog.db` preserves user data across CI/CD releases.
-- **SQLite Concurrency:** Enabling `PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 5000`, and `PRAGMA foreign_keys = ON` allows concurrent reads alongside writes without immediate `SQLITE_BUSY` failures.
-- **Scale Migration Path:** Because all queries go through Prisma ORM, moving to multi-user hosted PostgreSQL later requires swapping the datasource/adapter and adding a `userId` foreign key across tables without rewriting application logic.
+- **Storage separation:** `/home/site/wwwroot` is replaced on deploy; `/home/data/macrolog.db` persists across deploys when `WEBSITES_ENABLE_APP_SERVICE_STORAGE=true`.
+- **SQLite pragmas:** Runtime connections enable `PRAGMA journal_mode = WAL`, `PRAGMA busy_timeout = 5000`, and `PRAGMA foreign_keys = ON`.
+- **Multi-tenant path:** All database access goes through Prisma ORM, isolating any future migration to hosted PostgreSQL with user-scoped keys to the data layer.
 
 ---
 
-## 8. Decoupled Release Lifecycles (Web CI/CD vs. Native iOS Client)
+## 8. Decoupled Release Lifecycles
 
-| Layer | How Updates Ship | When You Touch It |
+| Component | Deployment Mechanism | Trigger Cadence |
 |---|---|---|
-| **Web App + API + DB (`app/`, `prisma/`)** | Automated GitHub Actions on merge to `main` → builds `deploy.zip` → deploys to Azure → runs `prisma migrate deploy` | Every web/API/UI/AI PR merge (zero manual deploy steps) |
-| **iPhone Sync App (`ios/MacroLogSync/`)** | Local Xcode build (`Cmd + R`) or `bash scripts/renew-ios-sync.sh` over Wi-Fi | Only when Swift code changes, or every ~7 days to renew a free Apple Personal Team signature |
+| **Web App, API & Schema (`app/`, `prisma/`)** | GitHub Actions on merge to `main` → `deploy.zip` → Azure deploy → `prisma migrate deploy` | Every merge to `main` |
+| **iOS Sync Client (`ios/MacroLogSync/`)** | Local Xcode build (`Cmd + R`) or `bash scripts/renew-ios-sync.sh` | Swift code changes or 7-day Personal Team cert renewal |
 
-Because the iPhone app only talks to a stable JSON contract (`POST /api/workouts/import-health`), all web UI, recovery math, database migrations, and AI model upgrades ship independently without rebuilding the phone app.
+Because the iOS client targets the versioned JSON contract on `POST /api/workouts/import-health`, web UI, recovery calculations, schema migrations, and AI model updates ship independently of native builds.
