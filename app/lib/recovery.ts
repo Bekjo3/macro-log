@@ -1,4 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 export const TRACKED_MUSCLES = [
   "chest",
@@ -152,7 +153,7 @@ function normalizeMuscleKey(raw: string): TrackedMuscle | null {
 }
 
 function getWorkoutTimestampMs(dateStr: string, createdAt: Date): number {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalIsoDate();
   if (dateStr === today) {
     return createdAt.getTime();
   }

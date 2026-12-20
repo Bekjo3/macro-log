@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 const recommendSchema = {
   type: Type.OBJECT,
@@ -38,7 +39,7 @@ const recommendSchema = {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const today = body.date || new Date().toISOString().slice(0, 10);
+    const today = body.date || getLocalIsoDate();
 
     const [profile, todayLogs, todayWorkouts] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),
