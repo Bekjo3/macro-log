@@ -11,8 +11,18 @@ import {
   verifySessionToken,
   verifyWebhookSecret,
 } from "@/app/lib/auth";
+import { createFailureRateLimiter } from "@/app/lib/rate-limit";
 
 const MAX_IMPORT_BYTES = 20 * 1024 * 1024; // 20 MB
+
+const webhookLimiter = createFailureRateLimiter({
+  ipWindowMs: 5 * 60 * 1000, // 5 minutes (in milliseconds)
+  maxIpFailures: 10,
+  globalWindowMs: 10 * 60 * 1000, // 10 minutes (in milliseconds)
+  maxGlobalFailures: 25,
+  ipLockedMessage: "Too many failed webhook authentication attempts. Try again later.",
+  globalLockedMessage: "Webhook authentication temporarily locked due to repeated failures.",
+});
 
 function isAuthorizedImportRequest(req: NextRequest): boolean {
   const webhookSecret = process.env.HEALTH_WEBHOOK_SECRET?.trim();
@@ -29,17 +39,25 @@ function isAuthorizedImportRequest(req: NextRequest): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = webhookLimiter.check(req);
+  if (limited) return limited;
+
   if (!isAuthorizedImportRequest(req)) {
+    webhookLimiter.recordFailure(req);
     return NextResponse.json(
       { error: "Unauthorized webhook secret." },
       { status: 401 }
     );
   }
+  webhookLimiter.clear(req);
   return NextResponse.json({ ok: true, status: "ready" });
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = webhookLimiter.check(req);
+    if (limited) return limited;
+
     const contentLength = Number(req.headers.get("content-length") || 0);
     if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES) {
       return NextResponse.json(
@@ -49,11 +67,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isAuthorizedImportRequest(req)) {
+      webhookLimiter.recordFailure(req);
       return NextResponse.json(
         { error: "Unauthorized webhook secret." },
         { status: 401 }
       );
     }
+    webhookLimiter.clear(req);
 
     const contentType = req.headers.get("content-type") || "";
     let workoutsToImport: NormalizedHealthWorkout[] = [];
