@@ -82,37 +82,49 @@ final class MacroLogClient: ObservableObject {
 
         do {
             let url = try endpointURL()
-            var req = URLRequest(url: url)
-            req.httpMethod = "POST"
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             let secret = webhookSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !secret.isEmpty {
-                req.setValue(secret, forHTTPHeaderField: "x-webhook-secret")
-            }
-            req.httpBody = try JSONEncoder().encode(ImportHealthRequestBody(workouts: workouts))
+            let chunkSize = 20
+            var totalImported = 0
+            var totalSkipped = 0
 
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse else {
-                errorMessage = "No HTTP response."
-                return
-            }
+            for startIndex in stride(from: 0, to: workouts.count, by: chunkSize) {
+                let endIndex = min(startIndex + chunkSize, workouts.count)
+                let batch = Array(workouts[startIndex..<endIndex])
 
-            if (200...299).contains(http.statusCode) {
-                let decoded = try JSONDecoder().decode(ImportHealthResponse.self, from: data)
-                for w in workouts {
-                    syncedIds.insert(w.externalId)
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                if !secret.isEmpty {
+                    req.setValue(secret, forHTTPHeaderField: "x-webhook-secret")
                 }
-                let skipped = decoded.skippedCount ?? 0
-                if decoded.importedCount == 0 && skipped > 0 {
-                    statusMessage = "Already up to date (\(skipped) already synced)."
-                } else if skipped > 0 {
-                    statusMessage = "Synced \(decoded.importedCount) new workout(s) (\(skipped) already synced)."
+                req.httpBody = try JSONEncoder().encode(ImportHealthRequestBody(workouts: batch))
+
+                let (data, response) = try await URLSession.shared.data(for: req)
+                guard let http = response as? HTTPURLResponse else {
+                    errorMessage = "No HTTP response."
+                    return
+                }
+
+                if (200...299).contains(http.statusCode) {
+                    let decoded = try JSONDecoder().decode(ImportHealthResponse.self, from: data)
+                    for w in batch {
+                        syncedIds.insert(w.externalId)
+                    }
+                    totalImported += decoded.importedCount
+                    totalSkipped += decoded.skippedCount ?? 0
                 } else {
-                    statusMessage = "Synced \(decoded.importedCount) workout(s) to MacroLog."
+                    let bodyText = String(data: data, encoding: .utf8) ?? ""
+                    errorMessage = "Sync failed (HTTP \(http.statusCode)): \(bodyText)"
+                    return
                 }
+            }
+
+            if totalImported == 0 && totalSkipped > 0 {
+                statusMessage = "Already up to date (\(totalSkipped) already synced)."
+            } else if totalSkipped > 0 {
+                statusMessage = "Synced \(totalImported) new workout(s) (\(totalSkipped) already synced)."
             } else {
-                let bodyText = String(data: data, encoding: .utf8) ?? ""
-                errorMessage = "Sync failed (HTTP \(http.statusCode)): \(bodyText)"
+                statusMessage = "Synced \(totalImported) workout(s) to MacroLog."
             }
         } catch {
             errorMessage = "Sync failed: \(error.localizedDescription)"

@@ -26,7 +26,19 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>192.168.0.0/16</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Allows MacroLog Sync to connect to your local MacroLog server on Wi-Fi during development.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Reads your Apple Watch workouts, swim laps, and running splits so you can sync them to MacroLog.</string>
 	<key>UILaunchScreen</key>

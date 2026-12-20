@@ -24,9 +24,10 @@ struct ContentView: View {
                                 Text("3d").tag(3)
                                 Text("7d").tag(7)
                                 Text("30d").tag(30)
+                                Text("90d").tag(90)
                             }
                             .pickerStyle(.segmented)
-                            .frame(width: 150)
+                            .frame(width: 180)
                         }
 
                         HStack(spacing: 10) {
