@@ -625,7 +625,7 @@ flowchart LR
 
 ## 9. Apple Watch -> iPhone Sync Webhook Architecture
 
-Apple does not expose a web API for Apple Health/Fitness; HealthKit data stays encrypted on your iPhone. MacroLog uses a **push webhook** at `/api/workouts/import-health` so native iOS apps (specifically `ios/MacroLogSync`) can push structured workouts directly into your Azure SQLite database without screenshots or App Store subscriptions.
+Apple does not expose a web API for Apple Health/Fitness; HealthKit data stays encrypted on-device. MacroLog uses a **push webhook** at `/api/workouts/import-health` so native iOS apps (`ios/MacroLogSync`) can push structured workouts directly into the Azure SQLite database without screenshots or App Store distribution.
 
 ### 9.1 End-to-End Sequence (Watch -> iPhone -> Webhook -> Downstream Features)
 
@@ -680,7 +680,7 @@ flowchart LR
 ```
 
 ### 9.3 Auth Model: Why `x-webhook-secret` Exists Alongside Google Sign-In
-- **Browser requests (`macrolog.dev` pages & UI APIs):** Authenticated via your Google OAuth `macrolog_session` cookie (`HttpOnly`, HMAC-SHA256 signed).
+- **Browser requests (`macrolog.dev` pages & UI APIs):** Authenticated via the Google OAuth `macrolog_session` cookie (`HttpOnly`, HMAC-SHA256 signed).
 - **iPhone app requests (`POST /api/workouts/import-health`):** An iOS Swift app making background/URLSession calls does not carry a Safari browser cookie. Instead, `proxy.ts` and `import-health/route.ts` accept an `x-webhook-secret` header checked against Azure's `HEALTH_WEBHOOK_SECRET` with constant-time string comparison.
 - **Health check endpoint (`GET /api/workouts/import-health`):** Returns `200 { ok: true, status: "ready" }` only when a valid `x-webhook-secret` or browser session cookie is supplied, powering the **Test Connection** button inside `MacroLogSync`.
 
