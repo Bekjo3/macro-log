@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, Fragment } from "react";
 import WorkoutSetsEditor, {
   WorkoutSetItem,
 } from "@/app/components/WorkoutSetsEditor";
-import HealthImportPanel from "@/app/components/HealthImportPanel";
 import SwimLapsEditor, {
   WorkoutLapItem,
 } from "@/app/components/SwimLapsEditor";
@@ -347,14 +346,6 @@ export default function WorkoutsPage() {
           </button>
         </div>
       )}
-
-      {/* Apple Health / Watch Telemetry Import */}
-      <HealthImportPanel
-        onImported={(msg) => {
-          setStatusMessage(msg);
-          fetchWorkouts();
-        }}
-      />
 
       {/* Upload & Parsed Output Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">

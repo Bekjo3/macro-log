@@ -19,6 +19,16 @@ interface SwimLapsEditorProps {
   onUpdated: () => void;
 }
 
+const STROKE_OPTIONS = [
+  "freestyle",
+  "breaststroke",
+  "backstroke",
+  "butterfly",
+  "mixed",
+  "kickboard",
+  "unknown",
+];
+
 export default function SwimLapsEditor({
   workoutId,
   laps,
@@ -28,16 +38,13 @@ export default function SwimLapsEditor({
   const [noteInput, setNoteInput] = useState(correctionNote || "");
   const [isSaving, setIsSaving] = useState(false);
 
-  async function applyStrokeOverride(stroke?: string, customNote?: string) {
+  async function patchLaps(payload: Record<string, unknown>) {
     setIsSaving(true);
     try {
       const res = await fetch(`/api/workouts/${workoutId}/laps`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...(stroke ? { overrideStroke: stroke } : {}),
-          ...(customNote !== undefined ? { correctionNote: customNote } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         onUpdated();
@@ -68,10 +75,10 @@ export default function SwimLapsEditor({
                 type="button"
                 disabled={isSaving}
                 onClick={() =>
-                  applyStrokeOverride(
-                    stroke,
-                    noteInput || `All laps corrected to ${stroke}`
-                  )
+                  patchLaps({
+                    overrideStroke: stroke,
+                    ...(noteInput.trim() ? { correctionNote: noteInput } : {}),
+                  })
                 }
                 className="px-2 py-1 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 capitalize text-[11px]"
               >
@@ -98,7 +105,7 @@ export default function SwimLapsEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          applyStrokeOverride(undefined, noteInput);
+          patchLaps({ correctionNote: noteInput });
         }}
         className="flex flex-col sm:flex-row gap-2"
       >
@@ -106,7 +113,7 @@ export default function SwimLapsEditor({
           type="text"
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          placeholder="Correction note (e.g. Whole session was breaststroke, ignore mixed tags)"
+          placeholder="Coach note (e.g. Laps 39-40 were freestyle, took rest at 500m)"
           className="flex-1 px-2.5 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
         />
         <button
@@ -114,25 +121,43 @@ export default function SwimLapsEditor({
           disabled={isSaving || !noteInput.trim()}
           className="px-3 py-1.5 rounded bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-medium disabled:opacity-50"
         >
-          {isSaving ? "Saving..." : "Apply correction"}
+          {isSaving ? "Saving..." : "Save note"}
         </button>
       </form>
 
       {laps.length > 0 && (
-        <div className="max-h-36 overflow-y-auto divide-y divide-zinc-200/60 dark:divide-zinc-800">
+        <div className="max-h-48 overflow-y-auto divide-y divide-zinc-200/60 dark:divide-zinc-800">
           {laps.map((lap) => (
             <div
               key={lap.id}
-              className="py-1 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400"
+              className="py-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400"
             >
-              <span>
-                Lap #{lap.lapNumber} &bull;{" "}
-                <strong className="capitalize text-zinc-900 dark:text-zinc-200">
-                  {lap.strokeType}
-                </strong>
-                {lap.userCorrected && " (corrected)"}
-              </span>
-              <span className="font-mono">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="shrink-0">Lap #{lap.lapNumber}</span>
+                <select
+                  aria-label={`Lap ${lap.lapNumber} stroke`}
+                  disabled={isSaving}
+                  value={lap.strokeType}
+                  onChange={(e) =>
+                    patchLaps({
+                      laps: [{ id: lap.id, strokeType: e.target.value }],
+                    })
+                  }
+                  className="px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 capitalize text-[11px]"
+                >
+                  {STROKE_OPTIONS.map((stroke) => (
+                    <option key={stroke} value={stroke}>
+                      {stroke}
+                    </option>
+                  ))}
+                </select>
+                {lap.userCorrected && (
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                    corrected
+                  </span>
+                )}
+              </div>
+              <span className="font-mono shrink-0">
                 {lap.distanceM}m in {lap.durationSec}s
                 {lap.strokeCount ? ` • ${lap.strokeCount} strokes` : ""}
               </span>
