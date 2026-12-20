@@ -3,7 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { isValidIsoDate } from "@/app/lib/api-utils";
-import { getLocalIsoDate } from "@/app/lib/date";
+import { getLocalTimeContext } from "@/app/lib/date";
 
 const coachSchema = {
   type: Type.OBJECT,
@@ -53,7 +53,9 @@ export async function GET(req: NextRequest) {
         { status: 400 }
       );
     }
-    const today = dateParam || getLocalIsoDate();
+    const timeCtx = getLocalTimeContext();
+    const today = dateParam || timeCtx.isoDate;
+    const isToday = today === timeCtx.isoDate;
 
     const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),
@@ -64,6 +66,13 @@ export async function GET(req: NextRequest) {
         include: { foodItem: true },
       }),
     ]);
+
+    const tsomMode = Boolean(profile?.tsomMode);
+    const savedFoods = await prisma.foodItem.findMany({
+      where: tsomMode ? { isFasting: true } : {},
+      orderBy: { proteinG: "desc" },
+      take: 25,
+    });
 
     const activeBurn = todayWorkouts.reduce((sum, w) => sum + w.activeCalories, 0);
     const totalWorkoutMinutes = todayWorkouts.reduce(
@@ -112,6 +121,8 @@ export async function GET(req: NextRequest) {
 Analyze the user's logged day against their personal training directive and physical stats.
 
 USER STATS & TRAINING DIRECTIVE:
+- Date Being Evaluated: ${today} (${isToday ? `Today — current local time is ${timeCtx.timeLabel} (${timeCtx.period}) in ${timeCtx.timeZone}` : "Historical / past date"})
+- Orthodox Fasting (Tsom Mode): ${tsomMode ? "ACTIVE — strictly plant-based / vegan ONLY (NO meat, poultry, fish, dairy, Greek yogurt, whey, milk, cheese, butter, or eggs)." : "Inactive (all foods allowed)"}
 - Current Weight: ${currentWeight ? `${currentWeight} kg` : "Not specified"}
 - Target Weight: ${targetWeight ? `${targetWeight} kg` : "Not specified"}
 - Height: ${height ? `${height} cm` : "Not specified"}
@@ -154,12 +165,36 @@ TODAY'S NUTRITION & CALIBRATED TARGETS:
 - Baseline Protein Target: ${baselineProtein} g
 - Protein Consumed: ${Math.round(proteinConsumed)} g
 - Remaining Protein to Hit Target: ${Math.round(remainingProtein)} g
+- Foods Logged On ${today}: ${
+          todayFoodLogs.length > 0
+            ? JSON.stringify(
+                todayFoodLogs.map((l) => ({
+                  name: l.foodItem.name,
+                  quantity: l.quantity,
+                  unit: l.foodItem.servingUnit,
+                  mealSlot: l.mealSlot,
+                  calories: Math.round(l.foodItem.calories * l.quantity),
+                  proteinG: Math.round(l.foodItem.proteinG * l.quantity),
+                }))
+              )
+            : "None logged yet"
+        }
+- Saved Food Library (${tsomMode ? "Tsom-safe only" : "All saved"}, top protein options): ${
+          savedFoods.length > 0
+            ? savedFoods
+                .slice(0, 12)
+                .map((f) => `${f.name} (${Math.round(f.calories)} kcal, ${Math.round(f.proteinG)}g P per ${f.servingUnit})`)
+                .join("; ")
+            : "Empty"
+        }
 
 EVALUATION INSTRUCTIONS:
 1. Rate the day honestly from 1.0 to 10.0 based on how well today's activity and food intake support the user's stated training directive.
 2. Consider competing demands: if the user logged high-volume endurance work alongside strength or weight goals, evaluate whether their food intake offsets the calorie burn.
-3. Keep the tone completely direct and realistic, like a knowledgeable training partner. Never use buzzwords or corporate marketing fluff.
-4. Provide a 1-2 sentence assessment summary and specific action advice.`;
+3. STRICTLY respect Tsom Mode: if ACTIVE, NEVER recommend animal or dairy foods (no Greek yogurt, whey, milk, eggs, chicken, fish, etc.); recommend practical plant-based/fasting options instead (e.g. lentils/misir/shiro, tofu/tempeh, pea/soy protein, edamame, roasted chickpeas, peanut butter on whole grain, soy milk smoothies).
+4. Tailor actionAdvice to the actual time context (${isToday ? `${timeCtx.timeLabel} (${timeCtx.period})` : "past date — focus on recovery/takeaways for tomorrow rather than eating right now"}): do not assume bedtime during the day, and at late night suggest quick realistic options rather than full cooking.
+5. Vary food suggestions cleanly based on remaining macros and what wasn't already eaten today — never repeat the same generic snack template.
+6. Keep the tone direct and realistic, with no marketing fluff. Provide a 1-2 sentence assessmentSummary and specific actionAdvice.`;
 
         const response = await ai.models.generateContent({
           model: getGeminiModel(),
@@ -193,6 +228,7 @@ EVALUATION INSTRUCTIONS:
         targetWeightKg: targetWeight,
         heightCm: height,
         trainingDirective,
+        tsomMode,
       },
       intake: {
         consumedCalories: Math.round(caloriesConsumed),
