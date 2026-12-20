@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { getLocalIsoDate } from "@/app/lib/date";
 import FoodsClient from "@/app/components/FoodsClient";
 
 async function FoodsData() {
   await connection();
-  const todayDate = new Date().toISOString().slice(0, 10);
+  const todayDate = getLocalIsoDate();
 
   const [foods, logs, profile] = await Promise.all([
     prisma.foodItem.findMany({

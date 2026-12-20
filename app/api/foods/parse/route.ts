@@ -7,6 +7,7 @@ import {
   parseFiniteNumber,
   readJsonObject,
 } from "@/app/lib/api-utils";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 const foodSchema = {
   type: Type.OBJECT,
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     const todayDate =
       typeof date === "string" && isValidIsoDate(date)
         ? date
-        : new Date().toISOString().slice(0, 10);
+        : getLocalIsoDate();
     const slot = String(mealSlot || "lunch").slice(0, 40);
 
     if (parsedOverride && typeof parsedOverride === "object") {

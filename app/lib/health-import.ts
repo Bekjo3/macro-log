@@ -1,3 +1,5 @@
+import { getLocalIsoDate } from "@/app/lib/date";
+
 export interface NormalizedLapInput {
   lapNumber: number;
   strokeType: string;
@@ -110,7 +112,7 @@ export function normalizeHealthJsonPayload(
     ? [payload as Record<string, unknown>]
     : [];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalIsoDate();
   const safeNum = (v: unknown, fallback = 0): number => {
     const n = Number(v);
     return Number.isFinite(n) ? n : fallback;
@@ -276,7 +278,7 @@ export function parseAppleHealthXml(
 
   // Keep the most recent workouts up to limit
   const recentMatches = matches.slice(-limit).reverse();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalIsoDate();
 
   for (const block of recentMatches) {
     const rawActivity =

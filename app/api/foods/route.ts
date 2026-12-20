@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { isPrismaNotFoundError } from "@/app/lib/api-utils";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const tsomOnly = searchParams.get("tsomOnly") === "true";
     const search = (searchParams.get("search") || "").trim();
-    const date = searchParams.get("date") || new Date().toISOString().slice(0, 10);
+    const date = searchParams.get("date") || getLocalIsoDate();
 
     const [profile, foods, logs] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),
