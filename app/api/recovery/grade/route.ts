@@ -3,6 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { calculateMuscleRecovery, TRACKED_MUSCLES } from "@/app/lib/recovery";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 const gradeSchema = {
   type: Type.OBJECT,
@@ -53,7 +54,7 @@ const gradeSchema = {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const today = body.date || new Date().toISOString().slice(0, 10);
+    const today = body.date || getLocalIsoDate();
 
     const [profile, goals, todayWorkouts, recovery, catalogExercises] =
       await Promise.all([

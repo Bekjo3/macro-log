@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 const workoutSchema = {
   type: Type.OBJECT,
@@ -150,7 +151,7 @@ export async function POST(req: NextRequest) {
     );
 
     const ai = new GoogleGenAI({ apiKey });
-    const todayDate = new Date().toISOString().slice(0, 10);
+    const todayDate = getLocalIsoDate();
 
     const promptText = `You are an expert fitness data extractor.
 Analyze the ${files.length} uploaded fitness app workout summary screenshot(s) (such as Apple Fitness, Garmin Connect, Strava, Hevy, Strong, Fitbod, Samsung Health, Whoop, or similar).

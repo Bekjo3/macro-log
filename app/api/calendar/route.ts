@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { getLocalIsoMonth } from "@/app/lib/date";
 import { isValidIsoMonth } from "@/app/lib/api-utils";
 
 export interface CalendarDaySummary {
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const now = new Date();
-    const defaultMonth = now.toISOString().slice(0, 7); // YYYY-MM
+    const defaultMonth = getLocalIsoMonth(now); // YYYY-MM
     const monthParam = searchParams.get("month");
     if (monthParam && !isValidIsoMonth(monthParam)) {
       return NextResponse.json(

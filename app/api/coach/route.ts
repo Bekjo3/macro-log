@@ -3,6 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
 import { isValidIsoDate } from "@/app/lib/api-utils";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 const coachSchema = {
   type: Type.OBJECT,
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
         { status: 400 }
       );
     }
-    const today = dateParam || new Date().toISOString().slice(0, 10);
+    const today = dateParam || getLocalIsoDate();
 
     const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),

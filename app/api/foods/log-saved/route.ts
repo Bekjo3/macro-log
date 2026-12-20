@@ -5,6 +5,7 @@ import {
   parseFiniteNumber,
   readJsonObject,
 } from "@/app/lib/api-utils";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 export async function POST(req: NextRequest) {
   try {
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
     const todayDate =
       typeof date === "string" && isValidIsoDate(date)
         ? date
-        : new Date().toISOString().slice(0, 10);
+        : getLocalIsoDate();
     const parsedQty = parseFiniteNumber(quantity, { min: 0.1, max: 50 }) ?? 1;
 
     // Zero AI calls: log saved FoodItem directly

@@ -10,6 +10,7 @@ import {
   parseFiniteNumber,
   readJsonObject,
 } from "@/app/lib/api-utils";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 export async function GET() {
   try {
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const todayDate = new Date().toISOString().slice(0, 10);
+    const todayDate = getLocalIsoDate();
     const safeDate =
       typeof date === "string" && isValidIsoDate(date) ? date : todayDate;
 

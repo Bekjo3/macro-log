@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { getLocalIsoDate } from "@/app/lib/date";
 import DashboardClient from "@/app/components/DashboardClient";
 
 async function DashboardData() {
   await connection();
-  const todayDate = new Date().toISOString().slice(0, 10);
+  const todayDate = getLocalIsoDate();
 
   const [profile, workoutCount, foodCount, recentWorkouts, aggregateCalories, todayFoodLogs] =
     await Promise.all([
