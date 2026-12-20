@@ -124,8 +124,8 @@ export default function HealthImportPanel({
                   iPhone Sync App (free via Xcode)
                 </p>
                 <ul className="list-disc list-inside space-y-0.5">
-                  <li>Open <code className="font-mono text-zinc-800 dark:text-zinc-200">ios/MacroLogSync/MacroLogSync.xcodeproj</code> in Xcode on your Mac to install the 1-tap HealthKit sync app onto your iPhone.</li>
-                  <li>Set the webhook header <code className="font-mono text-zinc-800 dark:text-zinc-200">x-webhook-secret</code> to match <code className="font-mono text-zinc-800 dark:text-zinc-200">HEALTH_WEBHOOK_SECRET</code>.</li>
+                  <li>Open <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">ios/MacroLogSync/MacroLogSync.xcodeproj</code> in Xcode on your Mac to install the 1-tap HealthKit sync app onto your iPhone.</li>
+                  <li>Set the webhook header <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">x-webhook-secret</code> to match <code className="font-mono break-all text-zinc-800 dark:text-zinc-200">HEALTH_WEBHOOK_SECRET</code>.</li>
                 </ul>
               </div>
             </div>
