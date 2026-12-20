@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
-import { getLocalIsoDate } from "@/app/lib/date";
+import { getLocalTimeContext } from "@/app/lib/date";
 
 const recommendSchema = {
   type: Type.OBJECT,
@@ -39,7 +39,8 @@ const recommendSchema = {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const today = body.date || getLocalIsoDate();
+    const timeCtx = getLocalTimeContext();
+    const today = body.date || timeCtx.isoDate;
 
     const [profile, todayLogs, todayWorkouts] = await Promise.all([
       prisma.userProfile.findFirst({ where: { id: 1 } }),
@@ -98,18 +99,20 @@ export async function POST(req: NextRequest) {
 Suggest 3 to 4 realistic next-meal ideas tailored to what the user has left today.
 
 CONSTRAINTS & REMAINING TARGETS:
-- Orthodox Fasting (Tsom Mode): ${tsomMode ? "ACTIVE — strictly plant-based / vegan ONLY (no meat, poultry, fish, dairy, eggs)." : "Inactive (all foods allowed)"}
+- Date & Local Time: ${today} (${today === timeCtx.isoDate ? `${timeCtx.timeLabel} (${timeCtx.period}) in ${timeCtx.timeZone}` : "Historical / backfill date"})
+- Orthodox Fasting (Tsom Mode): ${tsomMode ? "ACTIVE — strictly plant-based / vegan ONLY (no meat, poultry, fish, dairy, Greek yogurt, whey, milk, butter, or eggs)." : "Inactive (all foods allowed)"}
 - Daily Calibrated Calorie Target: ${adjustedCalories} kcal (base ${baseCalories} + active workout burn ${activeBurn})
 - Calories Consumed So Far: ${Math.round(consumedCalories)} kcal
 - Remaining Calories: ${remainingCalories} kcal
 - Remaining Protein: ${remainingProtein} g
 - Training Directive: ${profile?.trainingDirective || "Not specified"}
+- Already Logged Today: ${todayLogs.map((l) => `${l.foodItem.name} (${l.quantity}x, ${l.mealSlot})`).join(", ") || "None yet"}
 
 SAVED FOOD LIBRARY (${savedFoods.length} items matching current filter):
 ${savedFoods.map((f) => `- ${f.name}: ${f.calories} kcal, ${f.proteinG}g P, ${f.carbsG}g C, ${f.fatG}g F (${f.servingUnit})`).join("\n") || "Empty"}
 
 INSTRUCTIONS:
-- Prioritize matching or combining items from the user's Saved Food Library where appropriate, plus 1-2 practical options that fit their remaining calories/protein.
+- Prioritize matching or combining items from the user's Saved Food Library where appropriate, plus 1-2 fresh options tailored to the current time of day (${timeCtx.period}) that don't repeat what was already logged today.
 - If Tsom Mode is ACTIVE, every single recommendation MUST be strictly vegan / Orthodox fasting compliant.
 - Keep each reason direct and concise (1 sentence).`;
 
