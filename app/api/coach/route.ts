@@ -44,6 +44,122 @@ const coachSchema = {
   ],
 };
 
+const EMPTY_EVALUATION = {
+  isEvaluated: false,
+  overallRating: 0,
+  staminaScore: 0,
+  hypertrophyScore: 0,
+  assessmentSummary: "",
+  actionAdvice: "",
+};
+
+async function loadCoachSnapshot(dateParam: string | null) {
+  const timeCtx = getLocalTimeContext();
+  const today = dateParam || timeCtx.isoDate;
+  const isToday = today === timeCtx.isoDate;
+
+  const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
+    prisma.userProfile.findFirst({ where: { id: 1 } }),
+    prisma.trainingGoal.findMany({ where: { isActive: true } }),
+    prisma.workoutLog.findMany({ where: { date: today } }),
+    prisma.dailyFoodLog.findMany({
+      where: { date: today },
+      include: { foodItem: true },
+    }),
+  ]);
+
+  const tsomMode = Boolean(profile?.tsomMode);
+  const savedFoods = await prisma.foodItem.findMany({
+    where: tsomMode ? { isFasting: true } : {},
+    orderBy: { proteinG: "desc" },
+    take: 25,
+  });
+
+  const activeBurn = todayWorkouts.reduce((sum, w) => sum + w.activeCalories, 0);
+  const totalWorkoutMinutes = todayWorkouts.reduce(
+    (sum, w) => sum + w.durationMinutes,
+    0
+  );
+
+  const caloriesConsumed = todayFoodLogs.reduce(
+    (sum, f) => sum + f.foodItem.calories * f.quantity,
+    0
+  );
+  const proteinConsumed = todayFoodLogs.reduce(
+    (sum, f) => sum + f.foodItem.proteinG * f.quantity,
+    0
+  );
+
+  const baselineCalories = profile?.dailyCalorieTarget ?? 0;
+  const baselineProtein = profile?.dailyProteinTarget ?? 0;
+
+  // Deterministic daily target calibration: baseline + active calories burned from workouts
+  const adjustedCalorieTarget = baselineCalories + activeBurn;
+  const remainingCalories = Math.max(0, adjustedCalorieTarget - caloriesConsumed);
+  const remainingProtein = Math.max(0, baselineProtein - proteinConsumed);
+
+  const trainingDirective = profile?.trainingDirective || "";
+  const currentWeight = profile?.weightKg && profile.weightKg > 0 ? profile.weightKg : null;
+  const targetWeight = profile?.targetWeightKg && profile.targetWeightKg > 0 ? profile.targetWeightKg : null;
+  const height = profile?.heightCm && profile.heightCm > 0 ? profile.heightCm : null;
+
+  return {
+    timeCtx,
+    today,
+    isToday,
+    activeGoals,
+    todayWorkouts,
+    todayFoodLogs,
+    savedFoods,
+    tsomMode,
+    trainingDirective,
+    currentWeight,
+    targetWeight,
+    height,
+    activeBurn,
+    totalWorkoutMinutes,
+    caloriesConsumed,
+    proteinConsumed,
+    baselineCalories,
+    baselineProtein,
+    adjustedCalorieTarget,
+    remainingCalories,
+    remainingProtein,
+  };
+}
+
+type CoachSnapshot = Awaited<ReturnType<typeof loadCoachSnapshot>>;
+
+function buildCoachResponse(
+  snapshot: CoachSnapshot,
+  evaluation = EMPTY_EVALUATION
+) {
+  return NextResponse.json({
+    date: snapshot.today,
+    profile: {
+      currentWeightKg: snapshot.currentWeight,
+      targetWeightKg: snapshot.targetWeight,
+      heightCm: snapshot.height,
+      trainingDirective: snapshot.trainingDirective,
+      tsomMode: snapshot.tsomMode,
+    },
+    intake: {
+      consumedCalories: Math.round(snapshot.caloriesConsumed),
+      consumedProtein: Math.round(snapshot.proteinConsumed),
+      activeBurn: snapshot.activeBurn,
+      totalWorkoutMinutes: snapshot.totalWorkoutMinutes,
+    },
+    targets: {
+      baselineCalories: snapshot.baselineCalories,
+      baselineProtein: snapshot.baselineProtein,
+      adjustedCalorieTarget: snapshot.adjustedCalorieTarget,
+      remainingCalories: Math.round(snapshot.remainingCalories),
+      remainingProtein: Math.round(snapshot.remainingProtein),
+    },
+    evaluation,
+  });
+}
+
 export async function GET(req: NextRequest) {
   const unauth = requireApiSession(req);
   if (unauth) return unauth;
@@ -56,64 +172,63 @@ export async function GET(req: NextRequest) {
         { status: 400 }
       );
     }
-    const timeCtx = getLocalTimeContext();
-    const today = dateParam || timeCtx.isoDate;
-    const isToday = today === timeCtx.isoDate;
 
-    const [profile, activeGoals, todayWorkouts, todayFoodLogs] = await Promise.all([
-      prisma.userProfile.findFirst({ where: { id: 1 } }),
-      prisma.trainingGoal.findMany({ where: { isActive: true } }),
-      prisma.workoutLog.findMany({ where: { date: today } }),
-      prisma.dailyFoodLog.findMany({
-        where: { date: today },
-        include: { foodItem: true },
-      }),
-    ]);
-
-    const tsomMode = Boolean(profile?.tsomMode);
-    const savedFoods = await prisma.foodItem.findMany({
-      where: tsomMode ? { isFasting: true } : {},
-      orderBy: { proteinG: "desc" },
-      take: 25,
-    });
-
-    const activeBurn = todayWorkouts.reduce((sum, w) => sum + w.activeCalories, 0);
-    const totalWorkoutMinutes = todayWorkouts.reduce(
-      (sum, w) => sum + w.durationMinutes,
-      0
+    const snapshot = await loadCoachSnapshot(dateParam);
+    return buildCoachResponse(snapshot);
+  } catch (err: unknown) {
+    const error = err as Error & { digest?: string };
+    if (error.digest === "NEXT_PRERENDER_INTERRUPTED") {
+      throw err;
+    }
+    console.error("Error loading coach targets:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to load daily targets." },
+      { status: 500 }
     );
+  }
+}
 
-    const caloriesConsumed = todayFoodLogs.reduce(
-      (sum, f) => sum + f.foodItem.calories * f.quantity,
-      0
-    );
-    const proteinConsumed = todayFoodLogs.reduce(
-      (sum, f) => sum + f.foodItem.proteinG * f.quantity,
-      0
-    );
+export async function POST(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const rawDate =
+      typeof body.date === "string" ? body.date : searchParams.get("date");
+    const dateParam = rawDate?.trim() || null;
 
-    const baselineCalories = profile?.dailyCalorieTarget ?? 0;
-    const baselineProtein = profile?.dailyProteinTarget ?? 0;
+    if (dateParam && !isValidIsoDate(dateParam)) {
+      return NextResponse.json(
+        { error: "date must be a valid YYYY-MM-DD value." },
+        { status: 400 }
+      );
+    }
 
-    // Deterministic daily target calibration: baseline + active calories burned from workouts
-    const adjustedCalorieTarget = baselineCalories + activeBurn;
-    const remainingCalories = Math.max(0, adjustedCalorieTarget - caloriesConsumed);
-    const remainingProtein = Math.max(0, baselineProtein - proteinConsumed);
+    const snapshot = await loadCoachSnapshot(dateParam);
+    const {
+      timeCtx,
+      today,
+      isToday,
+      activeGoals,
+      todayWorkouts,
+      todayFoodLogs,
+      savedFoods,
+      tsomMode,
+      trainingDirective,
+      currentWeight,
+      targetWeight,
+      height,
+      activeBurn,
+      totalWorkoutMinutes,
+      caloriesConsumed,
+      proteinConsumed,
+      baselineCalories,
+      baselineProtein,
+      adjustedCalorieTarget,
+      remainingCalories,
+      remainingProtein,
+    } = snapshot;
 
-    const trainingDirective = profile?.trainingDirective || "";
-    const currentWeight = profile?.weightKg && profile.weightKg > 0 ? profile.weightKg : null;
-    const targetWeight = profile?.targetWeightKg && profile.targetWeightKg > 0 ? profile.targetWeightKg : null;
-    const height = profile?.heightCm && profile.heightCm > 0 ? profile.heightCm : null;
-
-    let evaluation = {
-      isEvaluated: false,
-      overallRating: 0,
-      staminaScore: 0,
-      hypertrophyScore: 0,
-      assessmentSummary: "",
-      actionAdvice: "",
-    };
-
+    let evaluation = { ...EMPTY_EVALUATION };
     const hasActivityOrIntake = todayWorkouts.length > 0 || todayFoodLogs.length > 0;
     const apiKey = process.env.GEMINI_API_KEY;
 
@@ -224,30 +339,7 @@ EVALUATION INSTRUCTIONS:
       }
     }
 
-    return NextResponse.json({
-      date: today,
-      profile: {
-        currentWeightKg: currentWeight,
-        targetWeightKg: targetWeight,
-        heightCm: height,
-        trainingDirective,
-        tsomMode,
-      },
-      intake: {
-        consumedCalories: Math.round(caloriesConsumed),
-        consumedProtein: Math.round(proteinConsumed),
-        activeBurn,
-        totalWorkoutMinutes,
-      },
-      targets: {
-        baselineCalories,
-        baselineProtein,
-        adjustedCalorieTarget,
-        remainingCalories: Math.round(remainingCalories),
-        remainingProtein: Math.round(remainingProtein),
-      },
-      evaluation,
-    });
+    return buildCoachResponse(snapshot, evaluation);
   } catch (err: unknown) {
     const error = err as Error & { digest?: string };
     if (error.digest === "NEXT_PRERENDER_INTERRUPTED") {

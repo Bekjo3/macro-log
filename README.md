@@ -17,7 +17,7 @@ Personal nutrition, workout, muscle recovery, and swim/run tracking application 
   - Long-term swim and run progression tracking (`WorkoutLap` / `WorkoutSplit`) aggregated deterministically in TypeScript/SQL, with bounded session summaries passed to Gemini (`POST /api/sports/grade`).
 - **Log-Once Food Library & Tsom Mode (`/foods`, `/`):**
   - Plain-text meal parsing (`POST /api/foods/parse`) saves normalized `FoodItem` records once; repeat entries reuse the saved row with zero API calls (`POST /api/foods/log-saved`).
-  - Global `tsomMode` toggle filters saved food items, daily recommendations (`POST /api/recommend`), and daily coach advice (`GET /api/coach`) strictly to Orthodox fasting / plant-based options (`isFasting = true`).
+  - Global `tsomMode` toggle filters saved food items, daily recommendations (`POST /api/recommend`), and daily coach advice (`POST /api/coach`) strictly to Orthodox fasting / plant-based options (`isFasting = true`).
   - Daily targets auto-calibrate from baseline targets plus logged workout burn (`baseline + activeBurn`).
 - **Owner-Locked Auth & Hosting:**
   - Google OAuth 2.0 gated by an `OWNER_EMAIL` allowlist (or optional `APP_ACCESS_PASSWORD`), HMAC-SHA256 `HttpOnly` session cookies (`proxy.ts`), and local PST/PDT date resolution (`app/lib/date.ts`).

@@ -27,7 +27,7 @@ flowchart TD
     end
 
     subgraph Server ["Server Layer (Next.js Route Handlers)"]
-        CoachAPI["/api/coach<br/>GET: Daily Rating &amp; Calorie Recalibration"]
+        CoachAPI["/api/coach<br/>GET (targets) / POST (AI rating)"]
         ProfileAPI["/api/profile<br/>GET / PATCH: Training Goal &amp; Target Weight"]
         WorkoutsAPI["/api/workouts<br/>GET / POST / DELETE: Workout CRUD"]
         ParseWorkoutAPI["/api/workouts/parse-screenshot<br/>POST: Multi-Image Gemini Vision Parser"]
@@ -220,12 +220,12 @@ sequenceDiagram
     autonumber
     actor User as User
     participant Dashboard as Dashboard (/)
-    participant CoachAPI as GET /api/coach?date=today
+    participant CoachAPI as POST /api/coach?date=today
     participant Gemini as Gemini 2.5 Flash
     participant DB as SQLite
 
     User->>Dashboard: Opens Dashboard
-    Dashboard->>CoachAPI: GET /api/coach?date=2026-11-26
+    Dashboard->>CoachAPI: POST /api/coach { date: "2026-11-26" }
     CoachAPI->>DB: Read UserProfile (directive, baseline 2,500 kcal, 160g protein)
     CoachAPI->>DB: Read today's WorkoutLogs (e.g. Trail Run, 950 active kcal)
     CoachAPI->>DB: Read today's DailyFoodLogs (calories & protein consumed)
@@ -320,10 +320,10 @@ sequenceDiagram
 
 ### 5.1 Goal & Daily Rating API
 
-#### `GET /api/coach`
-Checks the day's workouts and food intake against your goal.
+#### `GET / POST /api/coach`
+`GET` returns deterministic daily targets and intake totals (zero Gemini calls). `POST` also runs the Gemini evaluation when workouts or meals exist for the date.
 
-- **Query Parameters**:
+- **Query / JSON Body Parameters**:
   - `date` (`string`, Optional): Date formatted as `YYYY-MM-DD`. Defaults to today.
 - **Response (`200 OK`)**:
 ```json
@@ -764,7 +764,7 @@ $$\text{Recovery \%} = \operatorname{clamp}_{[0, 100]}\!\left(100 - \sum \text{B
 - **Generic tagged fallback:** Sessions with only `muscleGroups` apply a base load of `36` per muscle.
 - **Status thresholds:** `>= 80%` = **fresh**, `50%–79%` = **recovering**, `< 50%` = **fatigued**.
 
-### 10.3 Daily Coaching Alignment Scores (`GET /api/coach`)
+### 10.3 Daily Coaching Alignment Scores (`POST /api/coach`)
 
 Qualitative daily scores (`overallRating`, `staminaScore`, `hypertrophyScore` from `1.0` to `10.0`) are produced by Gemini against deterministic intake/burn inputs (`adjustedCalorieTarget = baselineCalories + activeBurn`) and active goals. These scores evaluate goal alignment and nutrition sufficiency rather than replacing deterministic recovery percentages.
 
