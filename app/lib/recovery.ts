@@ -1,5 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
-import { getLocalIsoDate } from "@/app/lib/date";
+import { getLocalIsoDate, getLocalNoonTimestampMs } from "@/app/lib/date";
 
 export const TRACKED_MUSCLES = [
   "chest",
@@ -152,13 +152,19 @@ function normalizeMuscleKey(raw: string): TrackedMuscle | null {
   return null;
 }
 
-function getWorkoutTimestampMs(dateStr: string, createdAt: Date): number {
-  const today = getLocalIsoDate();
-  if (dateStr === today) {
+function getWorkoutTimestampMs(
+  dateStr: string,
+  createdAt: Date,
+  performedAt?: Date | null
+): number {
+  if (performedAt && !isNaN(performedAt.getTime())) {
+    return performedAt.getTime();
+  }
+  // If logged/synced on the same local day it occurred, createdAt has the true time-of-day.
+  if (getLocalIsoDate(createdAt) === dateStr) {
     return createdAt.getTime();
   }
-  const parsed = new Date(`${dateStr}T12:00:00Z`).getTime();
-  return isNaN(parsed) ? createdAt.getTime() : parsed;
+  return getLocalNoonTimestampMs(dateStr);
 }
 
 /**
@@ -172,12 +178,12 @@ export async function calculateMuscleRecovery(referenceDate?: Date) {
   const nowMs = now.getTime();
   const tauHours = 24;
 
-  const cutoffDate = new Date(nowMs - 10 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
-  const sevenDaysAgoDate = new Date(nowMs - 7 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+  const cutoffDate = getLocalIsoDate(
+    new Date(nowMs - 10 * 24 * 60 * 60 * 1000)
+  );
+  const sevenDaysAgoDate = getLocalIsoDate(
+    new Date(nowMs - 7 * 24 * 60 * 60 * 1000)
+  );
 
   const workouts = await prisma.workoutLog.findMany({
     where: { date: { gte: cutoffDate } },
@@ -211,7 +217,7 @@ export async function calculateMuscleRecovery(referenceDate?: Date) {
     {};
 
   for (const w of workouts) {
-    const workoutMs = getWorkoutTimestampMs(w.date, w.createdAt);
+    const workoutMs = getWorkoutTimestampMs(w.date, w.createdAt, w.performedAt);
     const hoursAgo = Math.max(0.5, (nowMs - workoutMs) / (1000 * 60 * 60));
     const decayFactor = Math.exp(-hoursAgo / tauHours);
     const isWithin7d = w.date >= sevenDaysAgoDate;

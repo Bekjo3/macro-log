@@ -146,6 +146,7 @@ export async function POST(req: NextRequest) {
         data: {
           ...(w.externalId ? { externalId: w.externalId } : {}),
           date: w.date,
+          ...(w.performedAt ? { performedAt: new Date(w.performedAt) } : {}),
           workoutType: w.workoutType,
           activeCalories: w.activeCalories,
           totalCalories: w.totalCalories,

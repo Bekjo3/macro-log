@@ -46,6 +46,7 @@ model WorkoutLog {
   id              Int                  @id @default(autoincrement())
   externalId      String?              @unique
   date            String
+  performedAt     DateTime?
   workoutType     String
   activeCalories  Int
   totalCalories   Int

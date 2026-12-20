@@ -20,6 +20,7 @@ export interface NormalizedSplitInput {
 export interface NormalizedHealthWorkout {
   externalId?: string | null;
   date: string;
+  performedAt?: string | null;
   workoutType: string;
   activeCalories: number;
   totalCalories: number;
@@ -86,6 +87,14 @@ function toSeconds(val: number, unit: string | null): number {
   return val;
 }
 
+function parseOptionalTimestamp(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const parsed = new Date(trimmed);
+  return isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 /**
  * Normalizes JSON webhook payloads from Apple Shortcuts or Health Auto Export.
  */
@@ -126,6 +135,9 @@ export function normalizeHealthJsonPayload(
         item.date || item.startDate || item.start || today
       ).slice(0, 10);
       const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : today;
+      const performedAt = parseOptionalTimestamp(
+        item.performedAt ?? item.endDate ?? item.startDate ?? item.start
+      );
 
       const workoutType = String(
         item.workoutType || item.name || item.activity || "Workout"
@@ -243,6 +255,7 @@ export function normalizeHealthJsonPayload(
       return {
         externalId: rawExternalId || null,
         date,
+        performedAt,
         workoutType,
         activeCalories,
         totalCalories,
@@ -288,8 +301,10 @@ export function parseAppleHealthXml(
       rawActivity.replace(/^HKWorkoutActivityType/, "");
 
     const startDate = parseAttr(block.attrs, "startDate") || today;
+    const endDate = parseAttr(block.attrs, "endDate") || startDate;
     const dateMatch = startDate.match(/^(\d{4}-\d{2}-\d{2})/);
     const date = dateMatch ? dateMatch[1] : today;
+    const performedAt = parseOptionalTimestamp(endDate);
 
     const rawDuration = Number(parseAttr(block.attrs, "duration") || 0);
     const durationUnit = parseAttr(block.attrs, "durationUnit") || "min";
@@ -387,6 +402,7 @@ export function parseAppleHealthXml(
         120
       ),
       date,
+      performedAt,
       workoutType,
       activeCalories,
       totalCalories: activeCalories,

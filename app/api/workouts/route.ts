@@ -88,6 +88,7 @@ export async function POST(req: NextRequest) {
     const workoutLog = await prisma.workoutLog.create({
       data: {
         date: safeDate,
+        ...(safeDate === todayDate ? { performedAt: new Date() } : {}),
         workoutType: String(workoutType).trim().slice(0, 120),
         activeCalories: Math.round(safeActive),
         totalCalories: Math.round(safeTotal ?? safeActive),

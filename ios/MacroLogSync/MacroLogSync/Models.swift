@@ -21,6 +21,7 @@ struct WorkoutSyncPayload: Codable, Identifiable {
     var id: String { externalId }
     let externalId: String
     let date: String
+    let performedAt: String?
     let workoutType: String
     let activeCalories: Int
     let totalCalories: Int
