@@ -1,4 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
+import { getLocalIsoDate } from "@/app/lib/date";
 
 export async function computeSwimmingTrends() {
   const swims = await prisma.workoutLog.findMany({
@@ -16,8 +17,8 @@ export async function computeSwimmingTrends() {
   });
 
   const now = Date.now();
-  const thirtyDaysAgo = new Date(now - 30 * 86400000).toISOString().slice(0, 10);
-  const ninetyDaysAgo = new Date(now - 90 * 86400000).toISOString().slice(0, 10);
+  const thirtyDaysAgo = getLocalIsoDate(new Date(now - 30 * 86400000));
+  const ninetyDaysAgo = getLocalIsoDate(new Date(now - 90 * 86400000));
 
   const strokeStats: Record<
     string,
@@ -145,7 +146,7 @@ export async function computeRunningTrends() {
   });
 
   const now = Date.now();
-  const thirtyDaysAgo = new Date(now - 30 * 86400000).toISOString().slice(0, 10);
+  const thirtyDaysAgo = getLocalIsoDate(new Date(now - 30 * 86400000));
 
   let totalDistanceM = 0;
   let totalSplitSec = 0;
