@@ -347,7 +347,7 @@ export default function FoodsClient({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleParsePreview}
-          className="lg:col-span-7 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4"
+          className="lg:col-span-7 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
@@ -385,7 +385,7 @@ export default function FoodsClient({
         </form>
 
         {/* Parsed Preview Card */}
-        <div className="lg:col-span-5 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 min-h-[200px] flex flex-col justify-center">
+        <div className="lg:col-span-5 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 min-h-[200px] flex flex-col justify-center">
           {!preview ? (
             <div className="text-center text-xs text-zinc-500 space-y-1">
               <p className="font-medium text-zinc-700 dark:text-zinc-300">
