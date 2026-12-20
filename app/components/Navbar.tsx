@@ -59,8 +59,8 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sticky top-0 z-50">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5">
+    <header className="w-full overflow-x-clip border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sticky top-0 z-50">
+      <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5">
         <Link href="/" className="flex items-center gap-2 py-1 shrink-0 order-1">
           <svg
             viewBox="0 0 256 256"
@@ -86,7 +86,7 @@ export default function Navbar() {
           </span>
         </Link>
 
-        <nav className="w-full sm:w-auto sm:flex-1 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-1 sm:ml-6 overflow-x-auto order-3 sm:order-2">
+        <nav className="w-full min-w-0 sm:w-auto sm:flex-1 flex items-center justify-between sm:justify-start gap-0.5 sm:gap-1 sm:ml-6 overflow-x-auto order-3 sm:order-2">
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (

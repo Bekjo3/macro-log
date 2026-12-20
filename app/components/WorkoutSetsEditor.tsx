@@ -235,7 +235,7 @@ export default function WorkoutSetsEditor({
           <select
             value={selectedExerciseId ?? ""}
             onChange={(e) => setSelectedExerciseId(Number(e.target.value))}
-            className="sm:col-span-4 px-2 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+            className="sm:col-span-4 w-full min-w-0 max-w-full px-2 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
           >
             {catalogResults.map((ex) => (
               <option key={ex.id} value={ex.id}>

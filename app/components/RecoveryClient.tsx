@@ -277,7 +277,7 @@ export default function RecoveryClient() {
 
       {/* Visual Muscle Diagram + Muscle Details */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="lg:col-span-7 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
               Visual muscle recovery map
@@ -334,7 +334,7 @@ export default function RecoveryClient() {
         </div>
 
         {/* Muscle List & Selected Sub-Head Inspector */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className="lg:col-span-5 min-w-0 space-y-4">
           {activeMuscle && (
             <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-3">
               <div className="flex items-center justify-between">
@@ -372,10 +372,10 @@ export default function RecoveryClient() {
                       <Link
                         key={sh.key}
                         href={`/workouts?subRegion=${sh.key}#exercise-catalog`}
-                        className="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs hover:border-zinc-300 dark:hover:border-zinc-700"
+                        className="w-full p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs hover:border-zinc-300 dark:hover:border-zinc-700"
                         title="Browse matching exercises in Workouts"
                       >
-                        <div className="text-left">
+                        <div className="text-left min-w-0">
                           <span className="font-medium text-zinc-900 dark:text-zinc-100">
                             {sh.label}
                           </span>
@@ -384,7 +384,7 @@ export default function RecoveryClient() {
                           </span>
                         </div>
                         <span
-                          className="font-mono font-semibold"
+                          className="font-mono font-semibold shrink-0"
                           style={{ color: RECOVERY_COLORS[sh.status].hex }}
                         >
                           {sh.recoveryPct}%
@@ -403,10 +403,10 @@ export default function RecoveryClient() {
                   {activeMuscle.sources.map((src, idx) => (
                     <div
                       key={`${src.workoutId}-${idx}`}
-                      className="text-xs flex justify-between text-zinc-700 dark:text-zinc-300"
+                      className="text-xs flex justify-between gap-2 text-zinc-700 dark:text-zinc-300"
                     >
-                      <span>{src.detail}</span>
-                      <span className="text-zinc-500 font-mono">
+                      <span className="min-w-0 break-words">{src.detail}</span>
+                      <span className="text-zinc-500 font-mono shrink-0">
                         -{src.fatigueContribution}% ({src.hoursAgo}h ago)
                       </span>
                     </div>
@@ -425,17 +425,17 @@ export default function RecoveryClient() {
                 <button
                   key={m.muscle}
                   onClick={() => setSelectedMuscle(m.muscle)}
-                  className={`p-2 rounded-lg border text-left text-xs flex items-center justify-between transition-colors ${
+                  className={`min-w-0 p-2 rounded-lg border text-left text-xs flex items-center justify-between gap-1.5 transition-colors ${
                     selectedMuscle === m.muscle
                       ? "border-zinc-900 bg-zinc-100 dark:border-zinc-200 dark:bg-zinc-800"
                       : "border-zinc-100 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                   }`}
                 >
-                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
                     {m.label}
                   </span>
                   <span
-                    className="font-mono font-semibold"
+                    className="font-mono font-semibold shrink-0"
                     style={{ color: RECOVERY_COLORS[m.status].hex }}
                   >
                     {m.recoveryPct}%

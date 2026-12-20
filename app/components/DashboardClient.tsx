@@ -297,7 +297,7 @@ export default function DashboardClient({
 
       {/* Today's Nutrition & Meal Recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="lg:col-span-6 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
               Today&apos;s macro intake
@@ -401,7 +401,7 @@ export default function DashboardClient({
           )}
         </div>
 
-        <div className="lg:col-span-6 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
+        <div className="lg:col-span-6 min-w-0 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
