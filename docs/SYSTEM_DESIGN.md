@@ -687,3 +687,84 @@ flowchart LR
 ### 9.4 Duplicate Prevention (`externalId`)
 - `MacroLogSync` sends each workout's immutable Apple Health `HKWorkout.uuid.uuidString` as `externalId` (stored as a unique column on `WorkoutLog`).
 - Tapping **Sync New** or **Sync All** repeatedly safely skips any workout whose `externalId` (or matching `source + date + workoutType + durationMinutes + activeCalories`) already exists in SQLite and reports `skippedCount`.
+
+---
+
+## 10. Scoring & Matching Mechanisms
+
+MacroLog separates deterministic scoring/matching from LLM generation: catalog resolution and physiological recovery use deterministic algorithms in TypeScript, while qualitative coaching ratings use structured Gemini schemas.
+
+### 10.1 Exercise Catalog Matching & Token-Overlap Scoring (`app/lib/workout-sets.ts`)
+
+When sets are parsed via `POST /api/workouts/[id]/sets` (from Gemini extraction or the `setsxreps` regex fallback), `findBestCatalogExercise(rawName)` deterministically resolves each exercise string to an `Exercise` row across all 887 seeded exercises using a three-tier cascade:
+
+```mermaid
+flowchart TD
+    In["Raw exercise name (normalized lowercase)"] --> T1{"Tier 1: Exact match<br/>e.name === query"}
+    T1 -->|Hit| Match["Return matched Exercise"]
+    T1 -->|Miss| T2{"Tier 2: Substring match<br/>e.name.includes(query) or<br/>query.includes(e.name)"}
+    T2 -->|Hit| Match
+    T2 -->|Miss| T3["Tier 3: Tokenize query<br/>(alphanumeric tokens length >= 2)"]
+    T3 --> Loop["Score every Exercise:<br/>score += 1 per matching token"]
+    Loop --> Best{"bestScore > 0?"}
+    Best -->|Yes| Match
+    Best -->|No| Null["Return null (skip uncataloged item)"]
+```
+
+#### Scoring Implementation (`findBestCatalogExercise`)
+```ts
+const query = rawName.trim().toLowerCase();
+
+// Tier 1: Exact match
+const exact = allExercises.find((e) => e.name.toLowerCase() === query);
+if (exact) return exact;
+
+// Tier 2: Bidirectional substring match
+const substring = allExercises.find(
+  (e) =>
+    e.name.toLowerCase().includes(query) ||
+    query.includes(e.name.toLowerCase())
+);
+if (substring) return substring;
+
+// Tier 3: Overlapping token score
+const queryTokens = query
+  .replace(/[^a-z0-9\s]/g, " ")
+  .split(/\s+/)
+  .filter((t) => t.length >= 2);
+
+let bestScore = 0;
+let bestExercise = null;
+for (const ex of allExercises) {
+  const exLower = ex.name.toLowerCase();
+  let score = 0;
+  for (const token of queryTokens) {
+    if (exLower.includes(token)) score += 1;
+  }
+  if (score > bestScore) {
+    bestScore = score;
+    bestExercise = ex;
+  }
+}
+return bestScore > 0 ? bestExercise : null;
+```
+
+- **Why three tiers exist:** Exact/substring tiers short-circuit cleanly for canonical names (e.g., `"Pushups"`), while Tier 3 rescues reordered or abbreviated freeform names (e.g., `"incline db bench press"` matching `"Incline Dumbbell Press"` via overlapping tokens `"incline"`, `"press"`).
+- **Tie-breaking & limits:** Tokens shorter than 2 characters are ignored to avoid single-letter noise; `strict >` keeps the first catalog row on a tie (sorted by table order / ID).
+- **Post-match rollup (`syncWorkoutVolumeAndMuscles`):** Once matched `WorkoutExerciseSet` rows are inserted, total lifted volume ($\sum \text{sets} \times \text{reps} \times \text{weightKg}$) and distinct `targetMuscle` labels are recomputed onto the parent `WorkoutLog`.
+
+### 10.2 Deterministic Muscle Recovery Scoring (`app/lib/recovery.ts`)
+
+Muscle readiness percentages (`0%–100%`) are computed deterministically over the trailing 10-day window using an exponential time-decay curve ($\tau = 24\text{h}$):
+
+$$\text{Recovery \%} = \operatorname{clamp}_{[0, 100]}\!\left(100 - \sum \text{BaseLoad} \cdot e^{-\Delta t / 24}\right)$$
+
+- **Attached gym sets (`WorkoutExerciseSet`):** Primary muscle load = $\text{sets} \times 12$; secondary muscle load = $\text{sets} \times 4.5$ (plus sub-head attribution such as `front_delts`, `upper_chest`, `triceps_long_head`).
+- **Multi-sport sessions (without attached sets):** Duration scales $\text{units} = \min(7, \max(1, \text{durationMinutes} / 15))$ and applies sport-specific muscle weights $\times 11$ (e.g., swimming → lats/shoulders/core; soccer → quads/hamstrings/calves/glutes).
+- **Generic tagged fallback:** Sessions with only `muscleGroups` apply a base load of `36` per muscle.
+- **Status thresholds:** `>= 80%` = **fresh**, `50%–79%` = **recovering**, `< 50%` = **fatigued**.
+
+### 10.3 Daily Coaching Alignment Scores (`GET /api/coach`)
+
+Qualitative daily scores (`overallRating`, `staminaScore`, `hypertrophyScore` from `1.0` to `10.0`) are produced by Gemini against deterministic intake/burn inputs (`adjustedCalorieTarget = baselineCalories + activeBurn`) and active goals. These scores evaluate goal alignment and nutrition sufficiency rather than replacing deterministic recovery percentages.
+
