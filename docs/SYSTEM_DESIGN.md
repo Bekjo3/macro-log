@@ -620,3 +620,70 @@ flowchart LR
 | Azure App Settings | `OWNER_EMAIL` | Allowed Google account email(s) |
 | Azure App Settings | `AUTH_SECRET` | HMAC secret for signing `macrolog_session` cookies |
 | Azure App Settings | `HEALTH_WEBHOOK_SECRET` | Shared secret for automated `/api/workouts/import-health` requests |
+
+---
+
+## 9. Apple Watch -> iPhone Sync Webhook Architecture
+
+Apple does not expose a web API for Apple Health/Fitness; HealthKit data stays encrypted on your iPhone. MacroLog uses a **push webhook** at `/api/workouts/import-health` so native iOS apps (specifically `ios/MacroLogSync`) can push structured workouts directly into your Azure SQLite database without screenshots or App Store subscriptions.
+
+### 9.1 End-to-End Sequence (Watch -> iPhone -> Webhook -> Downstream Features)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User (iPhone after workout)
+    participant HealthKit as Apple HealthKit (on iPhone)
+    participant iOSApp as MacroLogSync App (SwiftUI)
+    participant Proxy as proxy.ts (macrolog.dev edge gate)
+    participant Webhook as /api/workouts/import-health
+    participant DB as SQLite (/home/data/macrolog.db)
+
+    Note over User,HealthKit: Apple Watch syncs finished swim/run/workout into HealthKit
+    User->>iOSApp: Opens app & taps "Sync New"
+    iOSApp->>HealthKit: Query HKWorkout + workoutEvents + HR + strokeCount
+    HealthKit-->>iOSApp: Workouts with swim laps (strokes, rest, distance) & run splits
+    iOSApp->>iOSApp: Load HEALTH_WEBHOOK_SECRET from iOS Keychain
+    iOSApp->>Proxy: POST https://macrolog.dev/api/workouts/import-health (Header: x-webhook-secret)
+    Proxy->>Proxy: timingSafeEqual(x-webhook-secret, HEALTH_WEBHOOK_SECRET)
+    alt Secret invalid & no browser cookie
+        Proxy-->>iOSApp: 401 Unauthorized
+    else Authorized
+        Proxy->>Webhook: Forward request to Next.js Route Handler
+        Webhook->>Webhook: normalizeHealthJsonPayload() (or parseAppleHealthXml())
+        loop For each workout in payload
+            Webhook->>DB: Check externalId (UUID) or matching apple_health workout
+            alt Already imported
+                Webhook->>Webhook: skippedCount += 1 (no duplicate row)
+            else New workout
+                Webhook->>DB: Create WorkoutLog + nested WorkoutLap[] / WorkoutSplit[]
+            end
+        end
+        DB-->>Webhook: Saved records
+        Webhook-->>iOSApp: 201 Created { importedCount, skippedCount }
+    end
+```
+
+### 9.2 How the Webhook Plugs Into Every Downstream Feature
+
+Once `/api/workouts/import-health` writes a `WorkoutLog` (and its `WorkoutLap` / `WorkoutSplit` rows) to SQLite, nothing else needs to be manually triggered — every MacroLog feature reads directly from those tables:
+
+```mermaid
+flowchart LR
+    Ingest["POST /api/workouts/import-health"] --> DB[("WorkoutLog + WorkoutLap + WorkoutSplit")]
+
+    DB -->|"activeCalories + durationMinutes"| Coach["Dashboard (/api/coach & /api/recommend)<br/>Raises today's calorie target & scores day"]
+    DB -->|"workoutType + durationMinutes"| Recovery["Muscle Recovery (/api/recovery)<br/>Maps swim/run/soccer/tennis to fatigue %"]
+    DB -->|"WorkoutLap[] & WorkoutSplit[]"| Sports["Sport Coaches (/api/sports/grade)<br/>30d/90d pace & stroke trends -> Gemini drills"]
+    DB -->|"WorkoutLap[]"| LapsEdit["/workouts Swim Stroke Editor<br/>Override Watch stroke misdetections"]
+    DB -->|"Daily totals"| Cal["/calendar (/api/calendar)<br/>Monthly workout dots & calorie adherence"]
+```
+
+### 9.3 Auth Model: Why `x-webhook-secret` Exists Alongside Google Sign-In
+- **Browser requests (`macrolog.dev` pages & UI APIs):** Authenticated via your Google OAuth `macrolog_session` cookie (`HttpOnly`, HMAC-SHA256 signed).
+- **iPhone app requests (`POST /api/workouts/import-health`):** An iOS Swift app making background/URLSession calls does not carry a Safari browser cookie. Instead, `proxy.ts` and `import-health/route.ts` accept an `x-webhook-secret` header checked against Azure's `HEALTH_WEBHOOK_SECRET` with constant-time string comparison.
+- **Health check endpoint (`GET /api/workouts/import-health`):** Returns `200 { ok: true, status: "ready" }` only when a valid `x-webhook-secret` or browser session cookie is supplied, powering the **Test Connection** button inside `MacroLogSync`.
+
+### 9.4 Duplicate Prevention (`externalId`)
+- `MacroLogSync` sends each workout's immutable Apple Health `HKWorkout.uuid.uuidString` as `externalId` (stored as a unique column on `WorkoutLog`).
+- Tapping **Sync New** or **Sync All** repeatedly safely skips any workout whose `externalId` (or matching `source + date + workoutType + durationMinutes + activeCalories`) already exists in SQLite and reports `skippedCount`.
