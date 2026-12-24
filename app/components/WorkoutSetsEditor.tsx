@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { kgToLb, lbToKg } from "@/app/lib/units";
 
 export interface WorkoutSetItem {
   id: number;
@@ -45,7 +46,7 @@ export default function WorkoutSetsEditor({
   const [selectedExerciseId, setSelectedExerciseId] = useState<number | null>(null);
   const [numSets, setNumSets] = useState(3);
   const [numReps, setNumReps] = useState(10);
-  const [weightKg, setWeightKg] = useState("");
+  const [weightLb, setWeightLb] = useState("");
   const [isAddingSet, setIsAddingSet] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,14 +114,14 @@ export default function WorkoutSetsEditor({
           exerciseId: selectedExerciseId,
           sets: numSets,
           reps: numReps,
-          weightKg: weightKg ? Number(weightKg) : null,
+          weightKg: weightLb ? lbToKg(Number(weightLb)) : null,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to attach set.");
       }
-      setWeightKg("");
+      setWeightLb("");
       onUpdated();
     } catch (err: unknown) {
       setError((err as Error).message);
@@ -175,7 +176,7 @@ export default function WorkoutSetsEditor({
                     </span>{" "}
                     <span className="text-zinc-500">
                       ({s.sets} &times; {s.reps ?? "—"}
-                      {s.weightKg ? ` @ ${s.weightKg}kg` : ""})
+                      {s.weightKg ? ` @ ${kgToLb(s.weightKg)} lb` : ""})
                     </span>
                     {s.exercise.subRegion && (
                       <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
@@ -265,11 +266,11 @@ export default function WorkoutSetsEditor({
             type="number"
             step="0.5"
             min={0}
-            value={weightKg}
-            onChange={(e) => setWeightKg(e.target.value)}
-            placeholder="kg"
+            value={weightLb}
+            onChange={(e) => setWeightLb(e.target.value)}
+            placeholder="lb"
             className="sm:col-span-1 px-2 py-1.5 rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-            title="Weight (kg)"
+            title="Weight (lb)"
           />
           <button
             type="submit"
