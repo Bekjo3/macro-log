@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { WORKOUT_TEMPLATES, type WorkoutTemplate } from "@/app/lib/workout-templates";
+import { lbToKg } from "@/app/lib/units";
 
 interface ExistingWorkoutOption {
   id: number;
@@ -16,7 +17,7 @@ interface EditableRow {
   enabled: boolean;
   sets: string;
   reps: string;
-  weightKg: string;
+  weightLb: string;
 }
 
 interface WorkoutTemplatesPanelProps {
@@ -63,7 +64,7 @@ export default function WorkoutTemplatesPanel({
         enabled: true,
         sets: String(ex.sets),
         reps: String(ex.reps),
-        weightKg: ex.defaultWeightKg != null ? String(ex.defaultWeightKg) : "",
+        weightLb: "",
       }))
     );
   }
@@ -96,7 +97,7 @@ export default function WorkoutTemplatesPanel({
             exerciseName: r.exerciseName,
             sets: Number(r.sets) || 1,
             reps: r.reps.trim() ? Number(r.reps) : null,
-            weightKg: r.weightKg.trim() ? Number(r.weightKg) : null,
+            weightKg: r.weightLb.trim() ? lbToKg(Number(r.weightLb)) : null,
           })),
         }),
       });
@@ -254,12 +255,12 @@ export default function WorkoutTemplatesPanel({
                   <input
                     type="number"
                     min={0}
-                    max={2000}
+                    max={4000}
                     step="0.5"
-                    value={row.weightKg}
-                    onChange={(e) => updateRow(idx, { weightKg: e.target.value })}
-                    aria-label={`${row.exerciseName} weight in kg`}
-                    placeholder="kg"
+                    value={row.weightLb}
+                    onChange={(e) => updateRow(idx, { weightLb: e.target.value })}
+                    aria-label={`${row.exerciseName} weight in lb`}
+                    placeholder="lb"
                     className="min-w-0 px-2 py-1 text-xs font-mono rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
                   />
                 </div>
