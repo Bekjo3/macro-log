@@ -8,6 +8,7 @@ import SwimLapsEditor, {
   WorkoutLapItem,
 } from "@/app/components/SwimLapsEditor";
 import ExerciseCatalogPanel from "@/app/components/ExerciseCatalogPanel";
+import WorkoutTemplatesPanel from "@/app/components/WorkoutTemplatesPanel";
 
 interface ParsedWorkout {
   date: string;
@@ -683,6 +684,20 @@ export default function WorkoutsPage() {
           </button>
         </div>
       </form>
+
+      {/* Pre-filled 3-Day PPL Templates */}
+      <WorkoutTemplatesPanel
+        defaultDate={quickSetsDate || preferredDate}
+        workouts={history}
+        onLogged={async (workoutId, message) => {
+          setError(null);
+          await fetchWorkouts();
+          if (workoutId) {
+            setExpandedSetsId(workoutId);
+          }
+          setStatusMessage(message);
+        }}
+      />
 
       {/* Workout History */}
       <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
