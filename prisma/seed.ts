@@ -65,10 +65,10 @@ function inferSubRegion(name: string, targetMuscle: string): string {
   }
 
   if (targetMuscle === "chest") {
-    if (/incline|low.?to.?high|reverse.?grip/.test(lower)) {
+    if (/incline|low.?to.?high|low\s+cable|reverse.?grip/.test(lower)) {
       return "upper_chest";
     }
-    if (/decline|dip|high.?to.?low/.test(lower)) {
+    if (/decline|dip|high.?to.?low|high\s+cable|^cable crossover$/.test(lower)) {
       return "lower_chest";
     }
     return "mid_chest";
@@ -197,8 +197,97 @@ async function main() {
     );
   }
 
+  const totalAfterDb = await prisma.exercise.count();
+  const explicitExercises = [
+    {
+      name: "Low-to-High Cable Fly",
+      targetMuscle: "chest",
+      subRegion: "upper_chest",
+      secondaryMuscles: "shoulders",
+      category: "strength",
+      equipment: "cable",
+      level: "intermediate",
+      mechanic: "isolation",
+      force: "push",
+      imageUrl: null,
+      secondaryImageUrl: null,
+      instructions:
+        "Set both cable pulleys to the lowest position and step forward into a staggered stance.\nWith a slight bend in your elbows, sweep your hands upward and together in front of your upper chest/collarbone.\nPause briefly at peak contraction, then lower slowly under control back to the starting stretch.",
+    },
+    {
+      name: "High-to-Low Cable Fly",
+      targetMuscle: "chest",
+      subRegion: "lower_chest",
+      secondaryMuscles: "shoulders",
+      category: "strength",
+      equipment: "cable",
+      level: "intermediate",
+      mechanic: "isolation",
+      force: "push",
+      imageUrl: null,
+      secondaryImageUrl: null,
+      instructions:
+        "Set both cable pulleys above head height and step forward with a slight forward torso lean.\nKeep a slight bend in your elbows and pull your hands downward and together in front of your lower chest/upper abs.\nSqueeze the lower pecs at the bottom, then return slowly under control until you feel a chest stretch.",
+    },
+    {
+      name: "Machine Chest Press",
+      targetMuscle: "chest",
+      subRegion: "mid_chest",
+      secondaryMuscles: "shoulders, triceps",
+      category: "strength",
+      equipment: "machine",
+      level: "beginner",
+      mechanic: "compound",
+      force: "push",
+      imageUrl: null,
+      secondaryImageUrl: null,
+      instructions:
+        "Adjust the seat so the handles line up across your mid-chest and plant your feet firmly on the floor.\nPress the handles forward until your elbows are nearly extended without locking out.\nLower slowly until the handles return near chest height under control.",
+    },
+    {
+      name: "High-Foot Leg Press (Hamstrings & Glutes)",
+      targetMuscle: "hamstrings",
+      subRegion: "hamstrings",
+      secondaryMuscles: "glutes, quads",
+      category: "strength",
+      equipment: "machine",
+      level: "beginner",
+      mechanic: "compound",
+      force: "push",
+      imageUrl: null,
+      secondaryImageUrl: null,
+      instructions:
+        "Place your feet high and slightly wider on the leg press platform to shift emphasis onto your hamstrings and glutes.\nRelease the safeties and lower the sled slowly while keeping your lower back pressed flat against the pad.\nDrive through your heels back up without locking your knees.",
+    },
+    {
+      name: "Dumbbell Preacher Curl",
+      targetMuscle: "biceps",
+      subRegion: "biceps_brachialis_peak",
+      secondaryMuscles: "forearms",
+      category: "strength",
+      equipment: "dumbbell",
+      level: "beginner",
+      mechanic: "isolation",
+      force: "pull",
+      imageUrl: null,
+      secondaryImageUrl: null,
+      instructions:
+        "Rest the back of your upper arm flat against the preacher pad with your armpit snug against the top edge.\nCurl the dumbbell upward smoothly while keeping your shoulder and elbow fixed against the pad.\nLower slowly under control to a nearly full stretch.",
+    },
+  ];
+
+  for (const ex of explicitExercises) {
+    await prisma.exercise.upsert({
+      where: { name: ex.name },
+      update: ex,
+      create: ex,
+    });
+  }
+
   const total = await prisma.exercise.count();
-  console.log(`Seed complete: 1 UserProfile, ${total} Free Exercise DB exercises`);
+  console.log(
+    `Seed complete: 1 UserProfile, ${total} exercises (${totalAfterDb} Free Exercise DB + ${explicitExercises.length} explicit)`
+  );
 }
 
 main()

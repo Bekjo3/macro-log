@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { prisma } from "@/app/lib/prisma";
 import { getGeminiModel } from "@/app/lib/gemini";
+import { scoreExerciseMatch } from "@/app/lib/exercise-search";
 
 const setsParseSchema = {
   type: Type.OBJECT,
@@ -66,33 +67,14 @@ export interface ExerciseMatchInput {
  * or overlapping token score.
  */
 export async function findBestCatalogExercise(rawName: string) {
-  const query = rawName.trim().toLowerCase();
+  const query = rawName.trim();
   if (!query) return null;
 
   const allExercises = await prisma.exercise.findMany();
-  const exact = allExercises.find((e) => e.name.toLowerCase() === query);
-  if (exact) return exact;
-
-  const substring = allExercises.find(
-    (e) =>
-      e.name.toLowerCase().includes(query) ||
-      query.includes(e.name.toLowerCase())
-  );
-  if (substring) return substring;
-
-  const queryTokens = query
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
-
   let bestScore = 0;
   let bestExercise = null;
   for (const ex of allExercises) {
-    const exLower = ex.name.toLowerCase();
-    let score = 0;
-    for (const token of queryTokens) {
-      if (exLower.includes(token)) score += 1;
-    }
+    const score = scoreExerciseMatch(query, ex);
     if (score > bestScore) {
       bestScore = score;
       bestExercise = ex;
@@ -154,6 +136,8 @@ export async function parseExerciseTextItems(
 
 Rules:
 - For single-effort bodyweight counts like "50 bicycle crunches" or "30 pushups", use sets: 1 and reps: 50 (or 30) with weightKg: 0.
+- Keep cable fly angles distinct: low-to-high (upper chest) MUST map to "Low-to-High Cable Fly", and high-to-low (lower chest) MUST map to "High-to-Low Cable Fly".
+- Map high-foot leg press for hamstrings/glutes to "High-Foot Leg Press (Hamstrings & Glutes)", and regular leg press for quads to "Leg Press".
 - Match each exerciseName to the closest name from this catalog list:
 ${catalog.map((c) => c.name).join(", ")}`;
 
