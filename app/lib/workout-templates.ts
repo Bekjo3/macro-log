@@ -16,7 +16,7 @@ export interface WorkoutTemplate {
 export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
   {
     id: "push",
-    label: "Day 1 — Push",
+    label: "Day 1: Push",
     subtitle: "Chest, Shoulders, Triceps",
     exercises: [
       {
@@ -59,7 +59,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
   },
   {
     id: "pull",
-    label: "Day 2 — Pull",
+    label: "Day 2: Pull",
     subtitle: "Back, Rear Delts, Biceps",
     exercises: [
       {
@@ -102,7 +102,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
   },
   {
     id: "legs",
-    label: "Day 3 — Legs & Core",
+    label: "Day 3: Legs & Core",
     subtitle: "Quads, Hamstrings, Calves, Core",
     exercises: [
       {
