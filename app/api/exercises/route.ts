@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { requireApiSession } from "@/app/lib/auth";
+import { scoreExerciseMatch } from "@/app/lib/exercise-search";
 
 export async function GET(req: NextRequest) {
   const unauth = requireApiSession(req);
@@ -16,7 +17,6 @@ export async function GET(req: NextRequest) {
     const limit = isNaN(limitParam) ? 120 : Math.min(500, Math.max(10, limitParam));
 
     const where = {
-      ...(search ? { name: { contains: search } } : {}),
       ...(equipment ? { equipment } : {}),
       ...(category ? { category } : {}),
       ...(subRegion ? { subRegion } : {}),
@@ -29,6 +29,23 @@ export async function GET(req: NextRequest) {
           }
         : {}),
     };
+
+    if (search) {
+      const candidates = await prisma.exercise.findMany({
+        where,
+        orderBy: [{ targetMuscle: "asc" }, { name: "asc" }],
+      });
+      const ranked = candidates
+        .map((ex) => ({ ex, score: scoreExerciseMatch(search, ex) }))
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((entry) => entry.ex);
+
+      return NextResponse.json({
+        exercises: ranked.slice(0, limit),
+        totalCount: ranked.length,
+      });
+    }
 
     const [totalCount, exercises] = await Promise.all([
       prisma.exercise.count({ where }),
